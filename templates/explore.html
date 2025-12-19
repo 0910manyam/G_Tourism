@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Search and Filter Section -->
+    <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-6">Explore Destinations</h1>
+        
+        <!-- Search Bar -->
+        <form action="{{ url_for('explore') }}" method="GET" class="mb-6">
+            <div class="flex gap-4">
+                <div class="flex-1">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        <input 
+                            type="text" 
+                            name="q" 
+                            value="{{ search_query }}"
+                            placeholder="Search by destination name, location, or description..." 
+                            class="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                        >
+                    </div>
+                </div>
+                <button type="submit" class="bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-8 py-3 rounded-lg hover:from-indigo-600 hover:to-purple-700 transition font-semibold">
+                    <i class="fas fa-search mr-2"></i>Search
+                </button>
+            </div>
+        </form>
+        
+        <!-- Category Filters -->
+        <div class="flex flex-wrap gap-3">
+            <a href="{{ url_for('explore') }}" class="px-4 py-2 rounded-lg {% if category == 'all' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-globe mr-2"></i>All
+            </a>
+            <a href="{{ url_for('explore', category='adventure') }}" class="px-4 py-2 rounded-lg {% if category == 'adventure' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-mountain mr-2"></i>Adventure
+            </a>
+            <a href="{{ url_for('explore', category='cultural') }}" class="px-4 py-2 rounded-lg {% if category == 'cultural' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-landmark mr-2"></i>Cultural
+            </a>
+            <a href="{{ url_for('explore', category='nature') }}" class="px-4 py-2 rounded-lg {% if category == 'nature' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-tree mr-2"></i>Nature
+            </a>
+            <a href="{{ url_for('explore', category='beach') }}" class="px-4 py-2 rounded-lg {% if category == 'beach' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-umbrella-beach mr-2"></i>Beach
+            </a>
+            <a href="{{ url_for('explore', category='island') }}" class="px-4 py-2 rounded-lg {% if category == 'island' %}bg-indigo-600 text-white{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %} transition">
+                <i class="fas fa-island mr-2"></i>Island
+            </a>
+        </div>
+    </div>
+    
+    <!-- Results -->
+    <div class="mb-6">
+        <h2 class="text-xl font-semibold text-gray-900">
+            {% if search_query %}
+                Search results for "{{ search_query }}"
+            {% elif category != 'all' %}
+                {{ category|capitalize }} Destinations
+            {% else %}
+                All Destinations
+            {% endif %}
+            <span class="text-gray-500 font-normal">({{ destinations|length }} found)</span>
+        </h2>
+    </div>
+    
+    <!-- Destination Grid -->
+    {% if destinations %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        {% for destination in destinations %}
+        <div class="bg-white rounded-xl shadow-lg overflow-hidden card-hover cursor-pointer" onclick="window.location='{{ url_for('destination_detail', destination_id=destination.id) }}'">
+            <div class="relative h-56 bg-gradient-to-br from-indigo-400 to-purple-500">
+                {% if destination.image_url %}
+                <img src="{{ destination.image_url }}" alt="{{ destination.name }}" class="w-full h-full object-cover">
+                {% endif %}
+                <div class="absolute top-4 right-4 bg-yellow-400 text-yellow-900 px-3 py-1 rounded-full text-sm font-bold">
+                    +{{ destination.points_reward }} pts
+                </div>
+                {% if destination.is_offbeat %}
+                <div class="absolute top-4 left-4 bg-pink-500 text-white px-3 py-1 rounded-full text-sm font-bold">
+                    <i class="fas fa-star mr-1"></i>Offbeat
+                </div>
+                {% endif %}
+            </div>
+            <div class="p-6">
+                <h3 class="text-xl font-bold text-gray-900 mb-2">{{ destination.name }}</h3>
+                <p class="text-gray-600 mb-3 flex items-center">
+                    <i class="fas fa-map-marker-alt mr-2 text-indigo-600"></i>
+                    {{ destination.location }}
+                </p>
+                <p class="text-gray-700 text-sm mb-4 line-clamp-2">{{ destination.description }}</p>
+                <div class="flex items-center justify-between">
+                    <span class="inline-block bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-sm font-medium">
+                        {{ destination.category|capitalize }}
+                    </span>
+                    <span class="text-gray-500 text-sm">
+                        <i class="fas fa-users mr-1"></i>{{ destination.popularity_score }} visits
+                    </span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-16">
+        <i class="fas fa-search text-6xl text-gray-300 mb-4"></i>
+        <h3 class="text-2xl font-bold text-gray-700 mb-2">No destinations found</h3>
+        <p class="text-gray-500 mb-6">Try adjusting your search or filters</p>
+        <a href="{{ url_for('explore') }}" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition inline-block">
+            View All Destinations
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

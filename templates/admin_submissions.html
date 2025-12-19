@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gradient-to-br from-indigo-50 to-purple-50 py-12 px-4">
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <div class="mb-8">
+            <a href="{{ url_for('admin_dashboard') }}" class="text-indigo-600 hover:text-indigo-700 font-semibold mb-4 inline-block">
+                <i class="fas fa-arrow-left mr-2"></i>Back to Admin Dashboard
+            </a>
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">
+                <i class="fas fa-check-double text-indigo-600 mr-3"></i>Challenge Submissions
+            </h1>
+            <p class="text-gray-600">Review and verify user challenge submissions</p>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-yellow-600">
+                <div class="text-gray-600 text-sm font-medium">Pending Review</div>
+                <div class="text-3xl font-bold text-yellow-600">{{ pending | length }}</div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-green-600">
+                <div class="text-gray-600 text-sm font-medium">Verified</div>
+                <div class="text-3xl font-bold text-green-600">{{ verified | length }}</div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-red-600">
+                <div class="text-gray-600 text-sm font-medium">Rejected</div>
+                <div class="text-3xl font-bold text-red-600">{{ rejected | length }}</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex gap-4 mb-6 border-b border-gray-300">
+            <button onclick="switchTab('pending')" id="tab-pending" class="px-6 py-3 font-semibold text-yellow-600 border-b-2 border-yellow-600">
+                <i class="fas fa-hourglass-half mr-2"></i>Pending ({{ pending | length }})
+            </button>
+            <button onclick="switchTab('verified')" id="tab-verified" class="px-6 py-3 font-semibold text-gray-600 border-b-2 border-transparent hover:text-green-600">
+                <i class="fas fa-check-circle mr-2"></i>Verified ({{ verified | length }})
+            </button>
+            <button onclick="switchTab('rejected')" id="tab-rejected" class="px-6 py-3 font-semibold text-gray-600 border-b-2 border-transparent hover:text-red-600">
+                <i class="fas fa-times-circle mr-2"></i>Rejected ({{ rejected | length }})
+            </button>
+        </div>
+
+        <!-- Pending Submissions -->
+        <div id="pending-tab" class="space-y-4">
+            {% if pending %}
+                {% for submission in pending %}
+                <div class="bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- Image -->
+                        <div>
+                            <p class="text-sm font-semibold text-gray-700 mb-2">Submitted Image:</p>
+                            <img src="{{ url_for('static', filename='uploads/' + submission.image_filename) }}" 
+                                 alt="Submission" class="w-full h-auto rounded-lg shadow-md cursor-pointer" 
+                                 onclick="openImageModal(this.src)">
+                        </div>
+
+                        <!-- Details -->
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-900 mb-2">{{ submission.challenge.title }}</h3>
+                            <p class="text-gray-600 mb-1"><strong>User:</strong> {{ submission.user.username }}</p>
+                            <p class="text-gray-600 mb-1"><strong>Destination:</strong> {{ submission.destination.name }}</p>
+                            <p class="text-gray-600 mb-1"><strong>Type:</strong> {{ submission.challenge.challenge_type }}</p>
+                            <p class="text-gray-600 mb-1"><strong>Points:</strong> {{ submission.challenge.points }}</p>
+                            <p class="text-gray-500 text-sm mt-2">
+                                <i class="fas fa-calendar mr-1"></i>{{ submission.submitted_at.strftime('%b %d, %Y %H:%M') }}
+                            </p>
+                        </div>
+
+                        <!-- Verification Form -->
+                        <div>
+                            <form method="POST" action="{{ url_for('verify_submission', submission_id=submission.id) }}" class="space-y-3">
+                                <div>
+                                    <label for="notes-{{ submission.id }}" class="block text-sm font-semibold text-gray-700 mb-1">
+                                        Verification Notes
+                                    </label>
+                                    <textarea name="notes" id="notes-{{ submission.id }}" rows="3" placeholder="Add verification notes..." 
+                                              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600 text-sm"></textarea>
+                                </div>
+
+                                <div class="flex gap-2">
+                                    <button type="submit" name="action" value="approve" 
+                                            class="flex-1 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition font-semibold text-sm">
+                                        <i class="fas fa-check mr-1"></i>Approve
+                                    </button>
+                                    <button type="submit" name="action" value="reject" 
+                                            class="flex-1 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 transition font-semibold text-sm">
+                                        <i class="fas fa-times mr-1"></i>Reject
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Location Info -->
+                    <div class="mt-4 pt-4 border-t border-gray-200">
+                        <p class="text-sm font-semibold text-gray-700 mb-2">Location Verification:</p>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <p class="text-gray-600"><strong>User Location:</strong></p>
+                                <p class="text-gray-700">{{ submission.latitude }}, {{ submission.longitude }}</p>
+                            </div>
+                            <div>
+                                <p class="text-gray-600"><strong>Destination Location:</strong></p>
+                                <p class="text-gray-700">{{ submission.destination.latitude }}, {{ submission.destination.longitude }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="bg-white rounded-lg shadow-md p-12 text-center">
+                    <i class="fas fa-check-circle text-6xl text-green-300 mb-4"></i>
+                    <p class="text-gray-600 text-lg">All submissions have been reviewed!</p>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Verified Submissions -->
+        <div id="verified-tab" class="hidden space-y-4">
+            {% if verified %}
+                {% for submission in verified %}
+                <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-green-600">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-900">{{ submission.challenge.title }}</h3>
+                            <p class="text-gray-600"><strong>User:</strong> {{ submission.user.username }}</p>
+                            <p class="text-gray-600"><strong>Destination:</strong> {{ submission.destination.name }}</p>
+                            <p class="text-green-600 font-semibold mt-2">
+                                <i class="fas fa-check-circle mr-1"></i>Verified - {{ submission.points_awarded }} points awarded
+                            </p>
+                        </div>
+                        <img src="{{ url_for('static', filename='uploads/' + submission.image_filename) }}" 
+                             alt="Submission" class="w-24 h-24 rounded-lg object-cover">
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="bg-white rounded-lg shadow-md p-12 text-center">
+                    <p class="text-gray-600">No verified submissions yet.</p>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Rejected Submissions -->
+        <div id="rejected-tab" class="hidden space-y-4">
+            {% if rejected %}
+                {% for submission in rejected %}
+                <div class="bg-white rounded-lg shadow-md p-6 border-l-4 border-red-600">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="text-lg font-bold text-gray-900">{{ submission.challenge.title }}</h3>
+                            <p class="text-gray-600"><strong>User:</strong> {{ submission.user.username }}</p>
+                            <p class="text-gray-600"><strong>Destination:</strong> {{ submission.destination.name }}</p>
+                            <p class="text-red-600 font-semibold mt-2">
+                                <i class="fas fa-times-circle mr-1"></i>Rejected
+                            </p>
+                            {% if submission.verification_notes %}
+                            <p class="text-gray-700 text-sm mt-2 whitespace-pre-wrap">{{ submission.verification_notes }}</p>
+                            {% endif %}
+                        </div>
+                        <img src="{{ url_for('static', filename='uploads/' + submission.image_filename) }}" 
+                             alt="Submission" class="w-24 h-24 rounded-lg object-cover">
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="bg-white rounded-lg shadow-md p-12 text-center">
+                    <p class="text-gray-600">No rejected submissions.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Image Modal -->
+<div id="imageModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-lg max-w-2xl w-full">
+        <div class="flex justify-between items-center p-4 border-b">
+            <h2 class="text-lg font-bold">Submission Image</h2>
+            <button onclick="closeImageModal()" class="text-gray-500 hover:text-gray-700">
+                <i class="fas fa-times text-2xl"></i>
+            </button>
+        </div>
+        <div class="p-4">
+            <img id="modalImage" src="" alt="Submission" class="w-full h-auto rounded-lg">
+        </div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    // Hide all tabs
+    document.getElementById('pending-tab').classList.add('hidden');
+    document.getElementById('verified-tab').classList.add('hidden');
+    document.getElementById('rejected-tab').classList.add('hidden');
+
+    // Remove active state from all buttons
+    document.getElementById('tab-pending').classList.remove('border-yellow-600', 'text-yellow-600');
+    document.getElementById('tab-verified').classList.remove('border-green-600', 'text-green-600');
+    document.getElementById('tab-rejected').classList.remove('border-red-600', 'text-red-600');
+
+    // Show selected tab
+    document.getElementById(tab + '-tab').classList.remove('hidden');
+
+    // Add active state to button
+    document.getElementById('tab-' + tab).classList.add('border-b-2', 'border-' + (tab === 'pending' ? 'yellow' : tab === 'verified' ? 'green' : 'red') + '-600', 'text-' + (tab === 'pending' ? 'yellow' : tab === 'verified' ? 'green' : 'red') + '-600');
+}
+
+function openImageModal(src) {
+    document.getElementById('modalImage').src = src;
+    document.getElementById('imageModal').classList.remove('hidden');
+}
+
+function closeImageModal() {
+    document.getElementById('imageModal').classList.add('hidden');
+}
+</script>
+{% endblock %}

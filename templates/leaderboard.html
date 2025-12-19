@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Header -->
+    <div class="text-center mb-12">
+        <h1 class="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
+            <i class="fas fa-trophy text-yellow-500 mr-3"></i>Leaderboard
+        </h1>
+        <p class="text-xl text-gray-600">Top travelers exploring the world</p>
+    </div>
+
+    <!-- Top 3 Podium -->
+    {% if users|length >= 3 %}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12 max-w-4xl mx-auto">
+        <!-- 2nd Place -->
+        <div class="md:order-1 order-2">
+            <div class="bg-white rounded-xl shadow-lg p-6 text-center transform md:translate-y-8">
+                <div class="w-20 h-20 bg-gradient-to-br from-gray-300 to-gray-400 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <span class="text-3xl font-bold text-white">2</span>
+                </div>
+                <div class="w-16 h-16 bg-gray-200 rounded-full mx-auto mb-3 flex items-center justify-center">
+                    <i class="fas fa-user text-3xl text-gray-500"></i>
+                </div>
+                <h3 class="text-xl font-bold text-gray-900 mb-1">{{ users[1].username }}</h3>
+                <div class="text-2xl font-bold text-indigo-600 mb-2">{{ users[1].points }}</div>
+                <p class="text-gray-600 text-sm">Level {{ users[1].level }} • {{ users[1].visits|length }} visits</p>
+            </div>
+        </div>
+
+        <!-- 1st Place -->
+        <div class="md:order-2 order-1">
+            <div class="bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-xl shadow-2xl p-8 text-center transform scale-105">
+                <div class="w-24 h-24 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-lg">
+                    <i class="fas fa-crown text-4xl text-yellow-500"></i>
+                </div>
+                <div class="w-20 h-20 bg-white rounded-full mx-auto mb-4 flex items-center justify-center">
+                    <i class="fas fa-user text-4xl text-yellow-600"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-white mb-2">{{ users[0].username }}</h3>
+                <div class="text-4xl font-bold text-white mb-3">{{ users[0].points }}</div>
+                <p class="text-yellow-100">Level {{ users[0].level }} • {{ users[0].visits|length }} visits</p>
+            </div>
+        </div>
+
+        <!-- 3rd Place -->
+        <div class="md:order-3 order-3">
+            <div class="bg-white rounded-xl shadow-lg p-6 text-center transform md:translate-y-12">
+                <div class="w-20 h-20 bg-gradient-to-br from-orange-400 to-orange-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <span class="text-3xl font-bold text-white">3</span>
+                </div>
+                <div class="w-16 h-16 bg-gray-200 rounded-full mx-auto mb-3 flex items-center justify-center">
+                    <i class="fas fa-user text-3xl text-gray-500"></i>
+                </div>
+                <h3 class="text-xl font-bold text-gray-900 mb-1">{{ users[2].username }}</h3>
+                <div class="text-2xl font-bold text-indigo-600 mb-2">{{ users[2].points }}</div>
+                <p class="text-gray-600 text-sm">Level {{ users[2].level }} • {{ users[2].visits|length }} visits</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Full Leaderboard -->
+    <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-4">
+            <h2 class="text-2xl font-bold text-white">All Rankings</h2>
+        </div>
+        
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead class="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Rank</th>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Traveler</th>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Level</th>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Points</th>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Visits</th>
+                        <th class="px-6 py-4 text-left text-sm font-semibold text-gray-900">Achievements</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    {% for user in users %}
+                    <tr class="hover:bg-gray-50 transition {% if current_user.is_authenticated and user.id == current_user.id %}bg-indigo-50{% endif %}">
+                        <td class="px-6 py-4">
+                            <div class="flex items-center">
+                                {% if loop.index == 1 %}
+                                <span class="text-2xl">🥇</span>
+                                {% elif loop.index == 2 %}
+                                <span class="text-2xl">🥈</span>
+                                {% elif loop.index == 3 %}
+                                <span class="text-2xl">🥉</span>
+                                {% else %}
+                                <span class="text-lg font-bold text-gray-600">{{ loop.index }}</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 bg-gradient-to-br from-indigo-400 to-purple-500 rounded-full flex items-center justify-center mr-3">
+                                    <span class="text-white font-bold">{{ user.username[0]|upper }}</span>
+                                </div>
+                                <div>
+                                    <div class="font-semibold text-gray-900">
+                                        {{ user.username }}
+                                        {% if current_user.is_authenticated and user.id == current_user.id %}
+                                        <span class="ml-2 text-xs bg-indigo-600 text-white px-2 py-1 rounded-full">You</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-purple-100 text-purple-800">
+                                <i class="fas fa-star mr-1"></i>Level {{ user.level }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="text-lg font-bold text-indigo-600">{{ user.points }}</span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="text-gray-700">{{ user.visits|length }}</span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="text-gray-700">{{ user.achievements|length }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if not current_user.is_authenticated %}
+    <!-- CTA for non-logged in users -->
+    <div class="mt-12 text-center bg-gradient-to-r from-indigo-500 to-purple-600 rounded-xl p-8 text-white">
+        <h3 class="text-2xl font-bold mb-4">Want to join the leaderboard?</h3>
+        <p class="text-lg mb-6 text-indigo-100">Start exploring destinations and earning points today!</p>
+        <a href="{{ url_for('register') }}" class="bg-white text-indigo-600 px-8 py-3 rounded-lg font-bold hover:bg-gray-100 transition inline-block">
+            Sign Up Now
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

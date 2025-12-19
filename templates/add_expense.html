@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4 class="mb-0">Add an expense</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('add_expense') }}">
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <input type="text" class="form-control" id="description" name="description" placeholder="e.g., Dinner, Rent, Groceries" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="amount" class="form-label">Amount (₹)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input type="number" class="form-control" id="amount" name="amount" step="0.01" min="0.01" required>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Paid by</label>
+                        <div class="form-control">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="paid_by" id="you_paid" value="you" checked>
+                                <label class="form-check-label" for="you_paid">
+                                    You paid
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="paid_by" id="someone_else_paid" value="someone_else">
+                                <label class="form-check-label" for="someone_else_paid">
+                                    Someone else paid
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3" id="paid_by_section" style="display: none;">
+                        <label for="paid_by_select" class="form-label">Paid by</label>
+                        <select class="form-select" id="paid_by_select" name="paid_by_select">
+                            {% for user in users %}
+                                <option value="{{ user.id }}">{{ user.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Split</label>
+                        <div class="form-control">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="radio" name="split_type" id="equal_split" value="equal" checked>
+                                <label class="form-check-label" for="equal_split">
+                                    Split equally
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="split_type" id="exact_amounts" value="exact">
+                                <label class="form-check-label" for="exact_amounts">
+                                    Split by exact amount
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">With these people</label>
+                        <div class="form-control">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="yourself" checked disabled>
+                                <label class="form-check-label" for="yourself">
+                                    You
+                                </label>
+                            </div>
+                            {% for user in users %}
+                                <div class="form-check">
+                                    <input class="form-check-input user-checkbox" type="checkbox" name="users" value="{{ user.id }}" id="user_{{ user.id }}">
+                                    <label class="form-check-label" for="user_{{ user.id }}">
+                                        {{ user.username }}
+                                    </label>
+                                    <div class="exact-amount-input ms-4 mt-2" style="display: none;">
+                                        <div class="input-group input-group-sm mb-2" style="max-width: 200px;">
+                                            <span class="input-group-text">₹</span>
+                                            <input type="number" class="form-control amount-input" data-user-id="{{ user.id }}" step="0.01" min="0" placeholder="Amount">
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">Save Expense</button>
+                        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Toggle paid by section
+    const youPaidRadio = document.getElementById('you_paid');
+    const someoneElsePaidRadio = document.getElementById('someone_else_paid');
+    const paidBySection = document.getElementById('paid_by_section');
+    
+    function updatePaidBySection() {
+        if (someoneElsePaidRadio.checked) {
+            paidBySection.style.display = 'block';
+        } else {
+            paidBySection.style.display = 'none';
+        }
+    }
+    
+    youPaidRadio.addEventListener('change', updatePaidBySection);
+    someoneElsePaidRadio.addEventListener('change', updatePaidBySection);
+    
+    // Toggle exact amount inputs
+    const equalSplitRadio = document.getElementById('equal_split');
+    const exactAmountsRadio = document.getElementById('exact_amounts');
+    const exactAmountInputs = document.querySelectorAll('.exact-amount-input');
+    const amountInputs = document.querySelectorAll('.amount-input');
+    
+    function updateAmountInputs() {
+        if (exactAmountsRadio.checked) {
+            exactAmountInputs.forEach(input => {
+                input.style.display = 'block';
+            });
+            amountInputs.forEach(input => {
+                input.setAttribute('name', 'amounts[' + input.dataset.userId + ']');
+            });
+        } else {
+            exactAmountInputs.forEach(input => {
+                input.style.display = 'none';
+            });
+            amountInputs.forEach(input => {
+                input.removeAttribute('name');
+            });
+        }
+    }
+    
+    equalSplitRadio.addEventListener('change', updateAmountInputs);
+    exactAmountsRadio.addEventListener('change', updateAmountInputs);
+    
+    // Handle user selection
+    const userCheckboxes = document.querySelectorAll('.user-checkbox');
+    
+    userCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            const userId = this.value;
+            const amountInput = document.querySelector(`.amount-input[data-user-id="${userId}"]`);
+            if (amountInput) {
+                amountInput.required = this.checked && exactAmountsRadio.checked;
+            }
+        });
+    });
+    
+    // Form submission
+    const form = document.querySelector('form');
+    form.addEventListener('submit', function(e) {
+        if (exactAmountsRadio.checked) {
+            let total = 0;
+            let hasError = false;
+            
+            amountInputs.forEach(input => {
+                const checkbox = document.querySelector(`#user_${input.dataset.userId}`);
+                if (checkbox.checked) {
+                    const amount = parseFloat(input.value) || 0;
+                    total += amount;
+                    
+                    if (amount <= 0) {
+                        hasError = true;
+                        input.classList.add('is-invalid');
+                    } else {
+                        input.classList.remove('is-invalid');
+                    }
+                }
+            });
+            
+            const amountPaid = parseFloat(document.getElementById('amount').value) || 0;
+            
+            if (Math.abs(total - amountPaid) > 0.01) {
+                e.preventDefault();
+                alert('The sum of individual amounts must equal the total amount paid.');
+                return false;
+            }
+            
+            if (hasError) {
+                e.preventDefault();
+                alert('Please enter valid amounts for all selected users.');
+                return false;
+            }
+        }
+    });
+    
+    // Initialize
+    updatePaidBySection();
+    updateAmountInputs();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Hero Image -->
+    <div class="relative h-96 rounded-2xl overflow-hidden mb-8">
+        {% if destination.image_url %}
+        <img src="{{ destination.image_url }}" alt="{{ destination.name }}" class="w-full h-full object-cover">
+        {% else %}
+        <div class="w-full h-full bg-gradient-to-br from-indigo-400 to-purple-500"></div>
+        {% endif %}
+        <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
+        <div class="absolute bottom-0 left-0 right-0 p-8 text-white">
+            <div class="flex items-center gap-3 mb-4">
+                {% if destination.is_offbeat %}
+                <span class="bg-pink-500 px-4 py-2 rounded-full text-sm font-bold">
+                    <i class="fas fa-star mr-1"></i>Offbeat Gem
+                </span>
+                {% endif %}
+                <span class="bg-indigo-600 px-4 py-2 rounded-full text-sm font-bold">
+                    {{ destination.category|capitalize }}
+                </span>
+            </div>
+            <h1 class="text-5xl font-bold mb-2">{{ destination.name }}</h1>
+            <p class="text-xl flex items-center">
+                <i class="fas fa-map-marker-alt mr-2"></i>
+                {{ destination.location }}
+            </p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Main Content -->
+        <div class="lg:col-span-2">
+            <!-- Description -->
+            <div class="bg-white rounded-xl shadow-lg p-8 mb-8">
+                <h2 class="text-2xl font-bold text-gray-900 mb-4">About This Destination</h2>
+                <p class="text-gray-700 text-lg leading-relaxed">{{ destination.description }}</p>
+            </div>
+
+            <!-- Challenges -->
+            <div class="bg-white rounded-xl shadow-lg p-8">
+                <h2 class="text-2xl font-bold text-gray-900 mb-6">
+                    <i class="fas fa-tasks text-indigo-600 mr-2"></i>Challenges
+                </h2>
+                {% if challenges %}
+                <div class="space-y-4">
+                    {% for challenge in challenges %}
+                    <div class="border border-gray-200 rounded-lg p-6 hover:border-indigo-300 transition">
+                        <div class="flex justify-between items-start mb-3">
+                            <div class="flex-1">
+                                <h3 class="text-lg font-bold text-gray-900 mb-2">{{ challenge.title }}</h3>
+                                <p class="text-gray-600">{{ challenge.description }}</p>
+                            </div>
+                            <div class="ml-4">
+                                <span class="bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full text-sm font-bold">
+                                    +{{ challenge.points }} pts
+                                </span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <span class="flex items-center gap-4 text-sm text-gray-500">
+                                <span class="flex items-center">
+                                    <i class="fas fa-{% if challenge.challenge_type == 'photo' %}camera{% elif challenge.challenge_type == 'checkin' %}map-pin{% elif challenge.challenge_type == 'quiz' %}question-circle{% else %}running{% endif %} mr-2"></i>
+                                    {{ challenge.challenge_type|capitalize }}
+                                </span>
+                            </span>
+                            {% if current_user.is_authenticated %}
+                            <a href="{{ url_for('submit_challenge', challenge_id=challenge.id) }}" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition font-semibold text-sm">
+                                <i class="fas fa-arrow-right mr-1"></i>Submit
+                            </a>
+                            {% else %}
+                            <a href="{{ url_for('login') }}" class="bg-gray-400 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition font-semibold text-sm">
+                                <i class="fas fa-lock mr-1"></i>Login
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-center py-8">No challenges available yet. Check back soon!</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="lg:col-span-1">
+            <!-- Points Card -->
+            <div class="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg p-8 text-white mb-6">
+                <div class="text-center">
+                    <i class="fas fa-trophy text-5xl mb-4 opacity-80"></i>
+                    <h3 class="text-2xl font-bold mb-2">Earn Points</h3>
+                    <div class="text-6xl font-bold mb-4">{{ destination.points_reward }}</div>
+                    <p class="text-indigo-100 mb-6">Visit this destination to earn points and level up!</p>
+                    
+                    {% if current_user.is_authenticated %}
+                        {% if user_visited %}
+                        <div class="bg-white/20 backdrop-blur-sm rounded-lg p-4">
+                            <i class="fas fa-check-circle text-3xl mb-2"></i>
+                            <p class="font-semibold">You've visited this place!</p>
+                        </div>
+                        {% else %}
+                        <button onclick="checkIn()" class="w-full bg-white text-indigo-600 px-6 py-3 rounded-lg font-bold hover:bg-gray-100 transition">
+                            <i class="fas fa-map-pin mr-2"></i>Check In Now
+                        </button>
+                        {% endif %}
+                    {% else %}
+                    <a href="{{ url_for('login') }}" class="block w-full bg-white text-indigo-600 px-6 py-3 rounded-lg font-bold hover:bg-gray-100 transition text-center">
+                        Login to Check In
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Stats -->
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Destination Stats</h3>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-600">
+                            <i class="fas fa-users text-indigo-600 mr-2"></i>Total Visits
+                        </span>
+                        <span class="font-bold text-gray-900">{{ destination.popularity_score }}</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-600">
+                            <i class="fas fa-tasks text-indigo-600 mr-2"></i>Challenges
+                        </span>
+                        <span class="font-bold text-gray-900">{{ challenges|length }}</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-600">
+                            <i class="fas fa-star text-indigo-600 mr-2"></i>Category
+                        </span>
+                        <span class="font-bold text-gray-900">{{ destination.category|capitalize }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Map Placeholder -->
+            {% if destination.latitude and destination.longitude %}
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">Location</h3>
+                <div class="aspect-square bg-gray-200 rounded-lg flex items-center justify-center">
+                    <div class="text-center">
+                        <i class="fas fa-map-marked-alt text-4xl text-gray-400 mb-2"></i>
+                        <p class="text-gray-600 text-sm">Lat: {{ "%.4f"|format(destination.latitude) }}</p>
+                        <p class="text-gray-600 text-sm">Lng: {{ "%.4f"|format(destination.longitude) }}</p>
+                        <a href="https://www.google.com/maps?q={{ destination.latitude }},{{ destination.longitude }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-sm font-semibold mt-2 inline-block">
+                            Open in Google Maps <i class="fas fa-external-link-alt ml-1"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if current_user.is_authenticated and not user_visited %}
+<script>
+function checkIn() {
+    if (confirm('Are you sure you want to check in at {{ destination.name }}?')) {
+        fetch('{{ url_for("checkin", destination_id=destination.id) }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(`Congratulations! You earned ${data.points_earned} points!\nTotal Points: ${data.total_points}\nLevel: ${data.level}`);
+                location.reload();
+            } else {
+                alert(data.message || 'Check-in failed. Please try again.');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('An error occurred. Please try again.');
+        });
+    }
+}
+</script>
+{% endif %}
+{% endblock %}
