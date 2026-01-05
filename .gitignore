@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+
+# Environment variables
+.env
+
+# Logs
+flask.log
+*.log
+
+# Local databases
+instance/*.db
+
+# User uploads
+uploads/
+static/uploads/profiles/
+
+# OS files
+.DS_Store

@@ -1,0 +1,518 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-4xl mx-auto">
+        <div class="bg-white shadow rounded-lg overflow-hidden">
+            <!-- Header -->
+            <div class="bg-indigo-700 px-6 py-4">
+                <div class="flex items-center">
+                    <a href="{{ url_for('book_destination', destination_id=destination.id, transport=default_transport, from_city=from_city) }}" class="text-white mr-4">
+                        <i class="fas fa-arrow-left"></i>
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white">Book Your Trip to {{ destination.name }}</h1>
+                        <p class="text-indigo-100">From: {{ from_city or 'Mumbai' }} • Travel Date: {{ travel_date }} • Select your preferred transportation option</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Transportation Tabs -->
+            <div class="border-b border-gray-200">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center px-6 pt-4">
+                    <nav class="flex -mb-px w-full sm:w-auto overflow-x-auto">
+                        <button class="transport-tab active border-b-2 border-indigo-500 text-indigo-600 whitespace-nowrap py-3 px-4 text-sm font-medium" data-type="flight">
+                            <i class="fas fa-plane mr-2"></i>Flights
+                        </button>
+                        <button class="transport-tab border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-3 px-4 text-sm font-medium" data-type="train">
+                            <i class="fas fa-train mr-2"></i>Trains
+                        </button>
+                        <button class="transport-tab border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 whitespace-nowrap py-3 px-4 text-sm font-medium" data-type="bus">
+                            <i class="fas fa-bus mr-2"></i>Buses
+                        </button>
+                    </nav>
+                    
+                    <div class="mt-3 sm:mt-0 flex items-center space-x-2 w-full sm:w-auto">
+                        <div class="relative w-full sm:w-48">
+                            <select id="sort-by" class="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                                <option value="price_asc">Price: Low to High</option>
+                                <option value="price_desc">Price: High to Low</option>
+                                <option value="departure_asc">Departure: Earliest</option>
+                                <option value="duration_asc">Duration: Shortest</option>
+                            </select>
+                        </div>
+                        <div class="relative w-full sm:w-48">
+                            <select id="filter-by" class="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                                <option value="all">All Options</option>
+                                <option value="direct">Direct Only</option>
+                                <option value="morning">Morning (6am-12pm)</option>
+                                <option value="afternoon">Afternoon (12pm-6pm)</option>
+                                <option value="evening">Evening (6pm-12am)</option>
+                                <option value="night">Night (12am-6am)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Options Container -->
+            <div id="options-container" class="p-6">
+                <div class="text-center py-12 text-gray-500">
+                    <i class="fas fa-search text-4xl mb-4 opacity-50"></i>
+                    <p class="text-lg">Select a transportation type to see available options</p>
+                </div>
+            </div>
+            
+            <!-- Booking Form (initially hidden) -->
+            <div id="booking-form-container" class="hidden p-6 border-t border-gray-200">
+                <h3 class="text-lg font-medium text-gray-900 mb-4">Complete Your Booking</h3>
+                <form id="booking-form" class="space-y-4">
+                    <input type="hidden" name="transport_type" id="transport-type">
+                    <input type="hidden" name="transport_id" id="transport-id">
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="travel-date" class="block text-sm font-medium text-gray-700 mb-1">Travel Date</label>
+                            <input type="date" id="travel-date" name="travel_date" required 
+                                   class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label for="num-people" class="block text-sm font-medium text-gray-700 mb-1">Number of People</label>
+                            <select id="num-people" name="num_people" required 
+                                    class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                {% for i in range(1, 11) %}
+                                <option value="{{ i }}">{{ i }} {{ 'person' if i == 1 else 'people' }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center">
+                        <input id="use-points" name="use_points" type="checkbox" class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
+                        <label for="use-points" class="ml-2 block text-sm text-gray-700">
+                            Use my points for discount (You have <span class="font-medium">{{ current_user.points }}</span> points)
+                        </label>
+                    </div>
+                    
+                    <div id="points-info" class="hidden bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-4">
+                        <div class="flex">
+                            <div class="flex-shrink-0">
+                                <i class="fas fa-info-circle text-yellow-400"></i>
+                            </div>
+                            <div class="ml-3">
+                                <p class="text-sm text-yellow-700">
+                                    You can use up to <span id="max-points" class="font-medium">0</span> points for a maximum discount of ₹<span id="max-discount">0</span>.
+                                    <span id="points-conversion">100 points = ₹50 discount</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex justify-between text-sm text-gray-600 mb-2">
+                            <span>Base Price (x<span id="people-count">1</span>):</span>
+                            <span>₹<span id="base-price">0</span></span>
+                        </div>
+                        <div class="flex justify-between text-sm text-gray-600 mb-2">
+                            <span>Transport:</span>
+                            <span>₹<span id="transport-price">0</span></span>
+                        </div>
+                        <div class="flex justify-between text-sm text-gray-600 mb-2">
+                            <span>Points Discount:</span>
+                            <span class="text-green-600">-₹<span id="discount-amount">0</span></span>
+                        </div>
+                        <div class="border-t border-gray-200 my-2"></div>
+                        <div class="flex justify-between font-medium">
+                            <span>Total:</span>
+                            <span class="text-lg">₹<span id="total-amount">0</span></span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                            <i class="fas fa-credit-card mr-2"></i> Proceed to Payment
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="application/json" id="booking-context">{{ {
+    'destination_id': destination.id,
+    'base_price': (destination.points_reward or 100) * 10,
+    'user_points': current_user.points,
+    'from_city': from_city or '',
+    'default_transport': default_transport or '',
+    'travel_date': travel_date or ''
+} | tojson }}</script>
+
+<style>
+.transport-tab {
+    transition: all 0.2s ease;
+    border-bottom-width: 2px;
+}
+
+.transport-tab:hover {
+    border-color: #9ca3af;
+    color: #4b5563;
+}
+
+.transport-tab.active {
+    border-color: #6366f1;
+    color: #4f46e5;
+}
+
+.option-card {
+    transition: all 0.2s ease;
+}
+
+.option-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.option-card.selected {
+    border-color: #6366f1;
+    background-color: #f5f3ff;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const contextEl = document.getElementById('booking-context');
+    const context = contextEl ? JSON.parse(contextEl.textContent) : {};
+
+    const tabs = document.querySelectorAll('.transport-tab');
+    const optionsContainer = document.getElementById('options-container');
+    const bookingFormContainer = document.getElementById('booking-form-container');
+    const bookingForm = document.getElementById('booking-form');
+    const usePointsCheckbox = document.getElementById('use-points');
+    const pointsInfo = document.getElementById('points-info');
+    const numPeopleSelect = document.getElementById('num-people');
+    
+    let currentTransportType = '';
+    let currentOption = null;
+    let currentOptions = [];
+    let basePrice = context.base_price ?? 0; // Default price if not set
+    
+    // Initialize date picker with selected travel date (fallback: tomorrow)
+    const travelDateStr = context.travel_date || '';
+    if (travelDateStr) {
+        document.getElementById('travel-date').value = travelDateStr;
+    } else {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        document.getElementById('travel-date').valueAsDate = tomorrow;
+    }
+    
+    // Tab click handler
+    tabs.forEach(tab => {
+        tab.addEventListener('click', function() {
+            const type = this.dataset.type;
+            currentTransportType = type;
+
+            // Update active tab
+            tabs.forEach(t => t.classList.remove('active', 'border-indigo-500', 'text-indigo-600'));
+            tabs.forEach(t => t.classList.add('border-transparent', 'text-gray-500', 'hover:text-gray-700', 'hover:border-gray-300'));
+            this.classList.add('active', 'border-indigo-500', 'text-indigo-600');
+            this.classList.remove('border-transparent', 'text-gray-500', 'hover:text-gray-700', 'hover:border-gray-300');
+
+            // Show loading
+            optionsContainer.innerHTML = `
+                <div class="text-center py-12">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500 mx-auto"></div>
+                    <p class="mt-4 text-gray-600">Loading ${type} options...</p>
+                </div>
+            `;
+
+            // Fetch options with destination_id
+            const destinationId = context.destination_id;
+            const fromCity = context.from_city || '';
+            const travelDate = document.getElementById('travel-date').value;
+            fetch(`/book/transport-options?type=${type}&date=${encodeURIComponent(travelDate)}&destination_id=${destinationId}&from_city=${encodeURIComponent(fromCity)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success && data.options.length > 0) {
+                        renderOptions(type, data.options);
+                    } else {
+                        optionsContainer.innerHTML = `
+                            <div class="text-center py-12 text-gray-500">
+                                <i class="fas fa-info-circle text-4xl mb-4 opacity-50"></i>
+                                <p class="text-lg">No ${type} options available for this route.</p>
+                                <p class="text-sm mt-2">Please try another transportation type.</p>
+                            </div>
+                        `;
+                    }
+
+                    // Hide booking form if no option is selected
+                    bookingFormContainer.classList.add('hidden');
+                    currentOption = null;
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    optionsContainer.innerHTML = `
+                        <div class="bg-red-50 border-l-4 border-red-400 p-4">
+                            <div class="flex">
+                                <div class="flex-shrink-0">
+                                    <i class="fas fa-exclamation-circle text-red-400"></i>
+                                </div>
+                                <div class="ml-3">
+                                    <p class="text-sm text-red-700">
+                                        Error loading ${type} options. Please try again later.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+        });
+    });
+    
+    // Sort and filter options
+    function processOptions(options, type) {
+        // Apply filters
+        const filterValue = document.getElementById('filter-by').value;
+        let filtered = [...options];
+        
+        if (filterValue === 'direct') {
+            filtered = filtered.filter(option => (option.stops ?? 0) === 0);
+        } else if (['morning', 'afternoon', 'evening', 'night'].includes(filterValue)) {
+            filtered = filtered.filter(option => {
+                const hour = parseInt(option.departure.time.split(':')[0]);
+                if (filterValue === 'morning') return hour >= 6 && hour < 12;
+                if (filterValue === 'afternoon') return hour >= 12 && hour < 18;
+                if (filterValue === 'evening') return hour >= 18 || hour === 0;
+                if (filterValue === 'night') return hour > 0 && hour < 6;
+                return true;
+            });
+        }
+        
+        // Apply sorting
+        const sortValue = document.getElementById('sort-by').value;
+        filtered.sort((a, b) => {
+            if (sortValue === 'price_asc') return a.price - b.price;
+            if (sortValue === 'price_desc') return b.price - a.price;
+            if (sortValue === 'departure_asc') {
+                return a.departure.time.localeCompare(b.departure.time);
+            }
+            if (sortValue === 'duration_asc') {
+                const durationA = a.duration ? parseInt(a.duration) : 0;
+                const durationB = b.duration ? parseInt(b.duration) : 0;
+                return durationA - durationB;
+            }
+            return 0;
+        });
+        
+        return filtered;
+    }
+    
+    // Render options in the container
+    function renderOptions(type, options) {
+        currentOptions = [...options];
+        const processedOptions = processOptions(options, type);
+        
+        if (processedOptions.length === 0) {
+            optionsContainer.innerHTML = `
+                <div class="text-center py-12 text-gray-500">
+                    <i class="fas fa-search text-4xl mb-4 opacity-50"></i>
+                    <p class="text-lg">No matching options found.</p>
+                    <p class="text-sm mt-2">Try adjusting your filters or select a different date.</p>
+                </div>
+            `;
+            bookingFormContainer.classList.add('hidden');
+            return;
+        }
+        
+        let html = '<div class="space-y-4">';
+        
+        processedOptions.forEach(option => {
+            const isFlight = type === 'flight';
+            const isTrain = type === 'train';
+            const isBus = type === 'bus';
+            
+            html += `
+                <div class="option-card border rounded-lg p-4 cursor-pointer hover:shadow-md transition-all" 
+                     data-id="${option.id}" 
+                     data-price="${option.price}"
+                     data-details='${JSON.stringify(option).replace(/'/g, "\\'")}'>
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="font-semibold text-lg">
+                                ${isFlight ? option.airline : isTrain ? option.name : option.operator}
+                            </h3>
+                            ${isFlight ? `<div class="text-sm text-gray-500">Flight ${option.flightNumber}</div>` : ''}
+                            ${isTrain ? `<div class="text-sm text-gray-500">${option.number} • ${option.type}</div>` : ''}
+                            ${isBus ? `<div class="text-sm text-gray-500">${option.type} • ${option.amenities.join(', ')}</div>` : ''}
+                        </div>
+                        <div class="text-right">
+                            <div class="text-xl font-bold text-indigo-600">₹${option.price}</div>
+                            <div class="text-sm text-gray-500">per person</div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 grid grid-cols-3 gap-4 text-center">
+                        <div>
+                            <div class="font-medium">${isFlight ? option.departure.time : option.departure.time}</div>
+                            <div class="text-xs text-gray-500">${option.departure.location}</div>
+                        </div>
+                        <div class="flex flex-col items-center justify-center">
+                            <div class="text-xs text-gray-500">${option.duration}</div>
+                            <div class="w-full h-px bg-gray-300 my-1"></div>
+                            <div class="text-xs text-gray-500">${isFlight ? (option.stops === 0 ? 'Non-stop' : option.stops + ' stop' + (option.stops > 1 ? 's' : '')) : ''}</div>
+                        </div>
+                        <div>
+                            <div class="font-medium">${option.arrival.time}</div>
+                            <div class="text-xs text-gray-500">${option.arrival.location}</div>
+                        </div>
+                    </div>
+                    
+                    ${isFlight ? `
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        ${option.amenities.map(amenity => `
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+                                ${amenity}
+                            </span>
+                        `).join('')}
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        });
+        
+        html += '</div>';
+        optionsContainer.innerHTML = html;
+        
+        // Add click handler to options
+        document.querySelectorAll('.option-card').forEach(card => {
+            card.addEventListener('click', function() {
+                // Update selected state
+                document.querySelectorAll('.option-card').forEach(c => {
+                    c.classList.remove('selected', 'border-indigo-500', 'bg-indigo-50');
+                });
+                this.classList.add('selected', 'border-indigo-500', 'bg-indigo-50');
+                
+                // Set current option
+                currentOption = {
+                    id: this.dataset.id,
+                    price: parseFloat(this.dataset.price),
+                    details: JSON.parse(this.dataset.details)
+                };
+                
+                // Show booking form
+                bookingFormContainer.classList.remove('hidden');
+                document.getElementById('transport-type').value = currentTransportType;
+                document.getElementById('transport-id').value = currentOption.id;
+                
+                // Scroll to form
+                bookingFormContainer.scrollIntoView({ behavior: 'smooth' });
+                
+                // Update pricing
+                updatePricing();
+            });
+        });
+    }
+    
+    // Update pricing based on selection
+    function updatePricing() {
+        if (!currentOption) return;
+        
+        const numPeople = parseInt(numPeopleSelect.value);
+        const transportPrice = currentOption.price * numPeople;
+        const totalBeforeDiscount = basePrice * numPeople + transportPrice;
+        
+        // Calculate points discount if applicable
+        let discount = 0;
+        if (usePointsCheckbox.checked) {
+            const maxPoints = Math.floor((context.user_points ?? 0) / 100) * 100; // Use points in 100-point increments
+            const maxDiscount = maxPoints * 0.5; // 100 points = ₹50
+            discount = Math.min(maxDiscount, totalBeforeDiscount * 0.3); // Max 30% discount
+            
+            // Update points info
+            document.getElementById('max-points').textContent = maxPoints.toLocaleString();
+            document.getElementById('max-discount').textContent = maxDiscount.toLocaleString();;
+            pointsInfo.classList.remove('hidden');
+        } else {
+            pointsInfo.classList.add('hidden');
+        }
+        
+        // Update displayed prices
+        document.getElementById('people-count').textContent = numPeople;
+        document.getElementById('base-price').textContent = (basePrice * numPeople).toLocaleString();
+        document.getElementById('transport-price').textContent = transportPrice.toLocaleString();
+        document.getElementById('discount-amount').textContent = discount.toFixed(2);
+        document.getElementById('total-amount').textContent = (totalBeforeDiscount - discount).toFixed(2);
+    }
+    
+    // Event listeners for form changes
+    usePointsCheckbox.addEventListener('change', updatePricing);
+    numPeopleSelect.addEventListener('change', updatePricing);
+    
+    // Form submission
+    bookingForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        if (!currentOption) {
+            alert('Please select a transportation option');
+            return;
+        }
+        
+        // Send booking data to server
+        const formData = new FormData(bookingForm);
+        const bookingData = {
+            destination_id: context.destination_id,
+            from_city: context.from_city || '',
+            transport_type: formData.get('transport_type'),
+            transport_id: formData.get('transport_id'),
+            travel_date: formData.get('travel_date'),
+            num_people: parseInt(formData.get('num_people')),
+            use_points: formData.get('use_points') === 'on',
+            total_amount: parseFloat(document.getElementById('total-amount').textContent)
+        };
+        
+        fetch('/api/bookings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(bookingData)
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.payment_url) {
+                    window.location.href = data.payment_url;
+                    return;
+                }
+                alert(data.message || 'Failed to create booking. Please try again.');
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error creating booking. Please try again later.');
+            });
+    });
+    
+    // Initialize with default transport tab if provided
+    const defaultTransport = context.default_transport || '';
+    const initialTab = (defaultTransport && document.querySelector(`.transport-tab[data-type="${defaultTransport}"]`))
+        ? document.querySelector(`.transport-tab[data-type="${defaultTransport}"]`)
+        : document.querySelector('.transport-tab[data-type="flight"]');
+    if (initialTab) {
+        initialTab.click();
+    }
+    
+    // Add event listeners for sorting and filtering
+    document.getElementById('sort-by').addEventListener('change', function() {
+        if (currentOption) {
+            renderOptions(currentTransportType, currentOptions);
+        }
+    });
+    
+    document.getElementById('filter-by').addEventListener('change', function() {
+        if (currentOption) {
+            renderOptions(currentTransportType, currentOptions);
+        }
+    });
+});
+</script>
+{% endblock %}

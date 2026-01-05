@@ -1,11 +1,11 @@
-# 🌍 TravelQuest - Gamified Tourism Platform
+# 🌍 TravelQuest - GlobeTrotter Platform
 ## Project Completion Summary
 
 ---
 
 ## ✅ Project Status: COMPLETE
 
-Your gamified tourism application is **fully built and ready to run**!
+Your GlobeTrotter application is **fully built and ready to run**!
 
 ---
 
@@ -275,7 +275,7 @@ pip install --upgrade -r requirements.txt
 
 ## 🎉 You're All Set!
 
-Your gamified tourism application is **complete and ready to use**. 
+Your GlobeTrotter application is **complete and ready to use**. 
 
 ### To Start:
 ```bash

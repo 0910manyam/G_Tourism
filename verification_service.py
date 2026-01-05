@@ -266,7 +266,7 @@ def comprehensive_verification(image_path, user_latitude, user_longitude, destin
         user_longitude,
         destination_latitude,
         destination_longitude,
-        tolerance_km=2
+        tolerance_km=5  # Increased range to 5 km
     )
     
     # Determine if points should be awarded

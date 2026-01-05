@@ -8,6 +8,10 @@
             <i class="fas fa-trophy text-yellow-500 mr-3"></i>Leaderboard
         </h1>
         <p class="text-xl text-gray-600">Top travelers exploring the world</p>
+        <form method="GET" action="{{ url_for('leaderboard') }}" class="mt-6 flex justify-center gap-2">
+            <input type="text" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search by username or email..." class="px-4 py-2 rounded-lg border border-gray-300 text-gray-900 text-sm" style="max-width: 300px;">
+            <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 transition">Search</button>
+        </form>
     </div>
 
     <!-- Top 3 Podium -->
@@ -96,16 +100,23 @@
                         </td>
                         <td class="px-6 py-4">
                             <div class="flex items-center">
-                                <div class="w-10 h-10 bg-gradient-to-br from-indigo-400 to-purple-500 rounded-full flex items-center justify-center mr-3">
-                                    <span class="text-white font-bold">{{ user.username[0]|upper }}</span>
+                                <div class="w-10 h-10 bg-gradient-to-br from-indigo-400 to-purple-500 rounded-full flex items-center justify-center mr-3 overflow-hidden">
+                                    {% if user.profile_image %}
+                                        <img src="{{ url_for('static', filename=user.profile_image) }}" alt="Profile Image" class="w-10 h-10 object-cover rounded-full">
+                                    {% else %}
+                                        <span class="text-white font-bold">{{ user.username[0]|upper }}</span>
+                                    {% endif %}
                                 </div>
                                 <div>
                                     <div class="font-semibold text-gray-900">
-                                        {{ user.username }}
+                                        <a href="{{ url_for('user_profile_redirect', user_id=user.id) }}" class="hover:underline text-indigo-600">{{ user.username }}</a>
                                         {% if current_user.is_authenticated and user.id == current_user.id %}
                                         <span class="ml-2 text-xs bg-indigo-600 text-white px-2 py-1 rounded-full">You</span>
                                         {% endif %}
                                     </div>
+                                    {% if user.bio %}
+                                        <div class="text-gray-500 text-xs">{{ user.bio }}</div>
+                                    {% endif %}
                                 </div>
                             </div>
                         </td>

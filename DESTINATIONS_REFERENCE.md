@@ -1,6 +1,6 @@
 # All Destinations Reference Guide
 
-Complete list of all 48 destinations in the Gamified Tourism app with their locations and coordinates.
+Complete list of all 48 destinations in the GlobeTrotter app with their locations and coordinates.
 
 ## ASIA - India (10 destinations)
 

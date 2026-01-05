@@ -514,4 +514,4 @@ Leaderboard
 
 ---
 
-**This is your complete gamified tourism platform! 🌍✈️**
+**This is your complete GlobeTrotter platform! 🌍✈️**

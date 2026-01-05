@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <div class="max-w-3xl mx-auto bg-white rounded-lg shadow-md overflow-hidden">
+        <div class="p-6">
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold text-gray-800 mb-2">Complete Your Booking</h1>
+                <p class="text-gray-600">You're one step away from your adventure to {{ destination.name }}!</p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row gap-8">
+                <div class="md:w-1/2">
+                    <div class="bg-gray-100 rounded-lg overflow-hidden mb-6">
+                        <img src="{{ destination.image_url or url_for('static', filename='images/default-destination.jpg') }}" 
+                             alt="{{ destination.name }}"
+                             class="w-full h-48 object-cover">
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <h3 class="text-lg font-semibold text-gray-800">Booking Details</h3>
+                            <div class="mt-2 space-y-1 text-gray-600">
+                                <p><span class="font-medium">Destination:</span> {{ destination.name }}</p>
+                                <p><span class="font-medium">Travel Date:</span> {{ booking.travel_date.strftime('%B %d, %Y') }}</p>
+                                <p><span class="font-medium">Number of People:</span> {{ booking.num_people }}</p>
+                                <p><span class="font-medium">Booking ID:</span> #{{ booking.id }}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="pt-4 border-t border-gray-200">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-2">Price Summary</h3>
+                            <div class="space-y-1">
+                                <div class="flex justify-between">
+                                    <span>Base Price:</span>
+                                    <span>₹{{ "%.2f"|format(booking.base_amount) }}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span>Tax (18%):</span>
+                                    <span>₹{{ "%.2f"|format(tax_amount) }}</span>
+                                </div>
+                                {% if booking.discount_applied > 0 %}
+                                <div class="flex justify-between text-green-600">
+                                    <span>Points Discount:</span>
+                                    <span>-₹{{ "%.2f"|format(booking.discount_applied) }}</span>
+                                </div>
+                                {% endif %}
+                                <div class="flex justify-between pt-2 mt-2 border-t border-gray-200 font-semibold">
+                                    <span>Total Amount:</span>
+                                    <span>₹{{ "%.2f"|format(total_amount) }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="md:w-1/2">
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-6">
+                        <h2 class="text-xl font-bold text-center text-blue-800 mb-6">Secure Payment</h2>
+                        
+                        <form action="{{ url_for('payment_success', booking_id=booking.id) }}" method="POST" class="space-y-4">
+                            <div class="mt-2 text-sm text-blue-700">
+                                This project is currently using a simulated payment step.
+                            </div>
+
+                            <div class="mt-6">
+                                <button type="submit"
+                                        class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                    Confirm Payment ₹{{ "%.2f"|format(total_amount) }}
+                                </button>
+                            </div>
+                            
+                            <p class="text-xs text-center text-gray-500 mt-4">
+                                On confirm, your booking will be marked as paid and points will be updated.
+                            </p>
+                        </form>
+                    </div>
+                    
+                    <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                        <div class="flex">
+                            <div class="flex-shrink-0">
+                                <svg class="h-5 w-5 text-yellow-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                                </svg>
+                            </div>
+                            <div class="ml-3">
+                                <h3 class="text-sm font-medium text-yellow-800">Important</h3>
+                                <div class="mt-2 text-sm text-yellow-700">
+                                    <p>• Please complete the payment within 30 minutes to secure your booking</p>
+                                    <p class="mt-1">• You will earn {{ (destination.points_reward or 0) * booking.num_people }} points after successful payment</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

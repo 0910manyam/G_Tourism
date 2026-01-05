@@ -1,6 +1,6 @@
 ================================================================================
                     🌍 TRAVELQUEST - DELIVERY SUMMARY
-                    Gamified Tourism Platform
+                    GlobeTrotter Platform
 ================================================================================
 
 PROJECT STATUS: ✅ COMPLETE & READY TO RUN
@@ -251,7 +251,7 @@ Documentation:
 🎉 YOU'RE ALL SET!
 ================================================================================
 
-Your gamified tourism application is COMPLETE and READY TO USE!
+Your GlobeTrotter application is COMPLETE and READY TO USE!
 
 To start:
   1. cd /Users/subbu/CascadeProjects/Gamified-Tourism/CascadeProjects/splitwise

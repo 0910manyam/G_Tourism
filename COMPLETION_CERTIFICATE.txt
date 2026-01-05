@@ -2,11 +2,11 @@
 ║                                                                              ║
 ║                     🌍 TRAVELQUEST - COMPLETION CERTIFICATE 🌍              ║
 ║                                                                              ║
-║                        Gamified Tourism Platform v1.0                       ║
+║                        GlobeTrotter Platform v1.0                       ║
 ║                                                                              ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 
-PROJECT: Gamified Tourism Application
+PROJECT: GlobeTrotter Application
 STATUS: ✅ COMPLETE & PRODUCTION READY
 DATE: October 18, 2025
 VERSION: 1.0
@@ -260,7 +260,7 @@ Documentation:
 
 🎉 PROJECT COMPLETION SUMMARY
 
-Your gamified tourism application is COMPLETE and READY TO USE!
+Your GlobeTrotter application is COMPLETE and READY TO USE!
 
 What You Have:
   ✓ Fully functional Flask application
@@ -347,7 +347,7 @@ This project has been completed with:
 
 🎊 CONGRATULATIONS!
 
-Your gamified tourism platform is ready to use!
+Your GlobeTrotter platform is ready to use!
 
 To get started:
   1. cd /Users/subbu/CascadeProjects/Gamified-Tourism/CascadeProjects/splitwise

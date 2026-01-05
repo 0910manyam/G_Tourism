@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-2xl mx-auto py-8">
+    <div class="flex items-center mb-6">
+        <div class="w-24 h-24 rounded-full overflow-hidden bg-gray-200 flex items-center justify-center mr-6">
+            {% if user.profile_image %}
+                <img src="{{ url_for('static', filename=user.profile_image) }}" alt="Profile Image" class="w-24 h-24 object-cover">
+            {% else %}
+                <span class="text-4xl font-bold text-gray-500">{{ user.username[0]|upper }}</span>
+            {% endif %}
+        </div>
+        <div>
+            <h2 class="text-3xl font-bold text-gray-900">{{ user.username }}</h2>
+            {% if user.bio %}
+                <p class="text-gray-600 mt-2">{{ user.bio }}</p>
+            {% endif %}
+        </div>
+    </div>
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+        <h3 class="text-xl font-semibold mb-4">User Stats</h3>
+        <ul class="grid grid-cols-2 gap-4">
+            <li><span class="font-bold">Level:</span> {{ user.level }}</li>
+            <li><span class="font-bold">Points:</span> {{ user.points }}</li>
+            <li><span class="font-bold">Visits:</span> {{ visits|length }}</li>
+            <li><span class="font-bold">Achievements:</span> {{ achievements|length }}</li>
+        </ul>
+    </div>
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+        <h3 class="text-lg font-semibold mb-2">Recent Visits</h3>
+        {% if visits %}
+            <ul class="divide-y divide-gray-200">
+                {% for visit in visits[:5] %}
+                <li class="py-2 flex justify-between">
+                    <span>{{ visit.destination.name }}</span>
+                    <span class="text-gray-500 text-sm">{{ visit.visit_date.strftime('%Y-%m-%d') }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-gray-500">No visits yet.</p>
+        {% endif %}
+    </div>
+    <div class="bg-white rounded-lg shadow p-6">
+        <h3 class="text-lg font-semibold mb-2">Achievements</h3>
+        {% if achievements %}
+            <ul class="flex flex-wrap gap-2">
+                {% for ua in achievements %}
+                <li class="bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-sm">{{ ua.achievement.name }}</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="text-gray-500">No achievements yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,4 +1,4 @@
-# 🌍 TravelQuest - Gamified Tourism Platform
+# 🌍 TravelQuest - GlobeTrotter Platform
 
 An innovative, interactive, and sustainable travel application that integrates tourism with gamification principles. Explore offbeat destinations, complete challenges, earn points, and redeem rewards!
 
@@ -201,7 +201,7 @@ This project is created for educational purposes.
 
 ## 👥 Authors
 
-Created as part of the Gamified Tourism project to promote sustainable and inclusive tourism.
+Created as part of the GlobeTrotter project to promote sustainable and inclusive tourism.
 
 ## 🙏 Acknowledgments
 

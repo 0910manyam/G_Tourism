@@ -91,7 +91,7 @@
                 <div class="text-center">
                     <i class="fas fa-trophy text-5xl mb-4 opacity-80"></i>
                     <h3 class="text-2xl font-bold mb-2">Earn Points</h3>
-                    <div class="text-6xl font-bold mb-4">{{ destination.points_reward }}</div>
+                    <div class="text-6xl font-bold mb-4">{{ rarity_points }}</div>
                     <p class="text-indigo-100 mb-6">Visit this destination to earn points and level up!</p>
                     
                     {% if current_user.is_authenticated %}
@@ -108,6 +108,54 @@
                     {% else %}
                     <a href="{{ url_for('login') }}" class="block w-full bg-white text-indigo-600 px-6 py-3 rounded-lg font-bold hover:bg-gray-100 transition text-center">
                         Login to Check In
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Book Now Card -->
+            <div class="bg-gradient-to-br from-green-500 to-teal-600 rounded-xl shadow-lg p-8 text-white mb-6">
+                <div class="text-center">
+                    <i class="fas fa-calendar-check text-5xl mb-4 opacity-80"></i>
+                    <h3 class="text-2xl font-bold mb-4">Plan Your Trip</h3>
+                    <p class="text-green-100 mb-6">Book your journey to {{ destination.name }} with our trusted partners</p>
+                    
+                    {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('book_destination', destination_id=destination.id) }}" class="block w-full bg-white text-green-600 px-6 py-3 rounded-lg font-bold hover:bg-green-50 transition text-center">
+                        <i class="fas fa-ticket-alt mr-2"></i>Book Now
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('login', next=url_for('book_destination', destination_id=destination.id)) }}" class="block w-full bg-white text-green-600 px-6 py-3 rounded-lg font-bold hover:bg-green-50 transition text-center">
+                        <i class="fas fa-sign-in-alt mr-2"></i>Login to Book
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Transport Options Card -->
+            <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+                <h3 class="text-lg font-bold text-gray-900 mb-4">How to Reach</h3>
+                <p class="text-sm text-gray-600 mb-4">Choose a transport mode to see options for {{ destination.name }}.</p>
+                <div class="grid grid-cols-1 gap-3">
+                    {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('book_destination', destination_id=destination.id, transport='flight') }}" class="w-full bg-indigo-600 text-white px-4 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition text-center">
+                        <i class="fas fa-plane mr-2"></i>Flights
+                    </a>
+                    <a href="{{ url_for('book_destination', destination_id=destination.id, transport='train') }}" class="w-full bg-indigo-600 text-white px-4 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition text-center">
+                        <i class="fas fa-train mr-2"></i>Trains
+                    </a>
+                    <a href="{{ url_for('book_destination', destination_id=destination.id, transport='bus') }}" class="w-full bg-indigo-600 text-white px-4 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition text-center">
+                        <i class="fas fa-bus mr-2"></i>Buses
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('login', next=url_for('book_destination', destination_id=destination.id, transport='flight')) }}" class="w-full bg-gray-700 text-white px-4 py-3 rounded-lg font-semibold hover:bg-gray-800 transition text-center">
+                        <i class="fas fa-plane mr-2"></i>Flights (Login)
+                    </a>
+                    <a href="{{ url_for('login', next=url_for('book_destination', destination_id=destination.id, transport='train')) }}" class="w-full bg-gray-700 text-white px-4 py-3 rounded-lg font-semibold hover:bg-gray-800 transition text-center">
+                        <i class="fas fa-train mr-2"></i>Trains (Login)
+                    </a>
+                    <a href="{{ url_for('login', next=url_for('book_destination', destination_id=destination.id, transport='bus')) }}" class="w-full bg-gray-700 text-white px-4 py-3 rounded-lg font-semibold hover:bg-gray-800 transition text-center">
+                        <i class="fas fa-bus mr-2"></i>Buses (Login)
                     </a>
                     {% endif %}
                 </div>

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-3xl mx-auto">
+        <div class="bg-white shadow rounded-lg overflow-hidden">
+            <!-- Header -->
+            <div class="bg-indigo-700 px-6 py-6">
+                <div class="flex items-center">
+                    <a href="{{ url_for('destination_detail', destination_id=destination.id) }}" class="text-white mr-4">
+                        <i class="fas fa-arrow-left"></i>
+                    </a>
+                    <div>
+                        <h1 class="text-2xl font-bold text-white">Book Your Trip to {{ destination.name }}</h1>
+                        <p class="text-indigo-100">Select your travel date to see available options</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Date Selection -->
+            <div class="p-6">
+                <form id="date-form" action="{{ url_for('book_transport_options', destination_id=destination.id) }}" method="GET">
+                    {% if default_transport %}
+                    <input type="hidden" name="transport" value="{{ default_transport }}">
+                    {% endif %}
+                    <div class="mb-8">
+                        <h2 class="text-xl font-semibold text-gray-800 mb-4">Departure</h2>
+                        <div class="bg-white border rounded-lg p-4">
+                            <label for="from-city" class="block text-sm font-medium text-gray-700 mb-1">From (Departure City)</label>
+                            <input type="text" id="from-city" name="from_city" value="{{ from_city or '' }}"
+                                   class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                   placeholder="e.g., Hyderabad" required>
+                        </div>
+                    </div>
+                    <div class="mb-8">
+                        <h2 class="text-xl font-semibold text-gray-800 mb-4">Select Travel Date</h2>
+                        <div class="bg-white border rounded-lg p-4">
+                            <input type="date" id="travel-date" name="date"
+                                   class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                   min="{{ today }}" required>
+                        </div>
+                    </div>
+                
+                <div class="bg-blue-50 border-l-4 border-blue-400 p-4 mb-6">
+                    <div class="flex">
+                        <div class="flex-shrink-0">
+                            <i class="fas fa-info-circle text-blue-400"></i>
+                        </div>
+                        <div class="ml-3">
+                            <p class="text-sm text-blue-700">
+                                Choose your travel date to see available flights, trains, and buses.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" id="continue-btn" 
+                        class="w-full bg-indigo-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-indigo-700 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled>
+                    Continue to Transportation Options
+                </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const today = new Date().toISOString().split('T')[0];
+    const dateInput = document.getElementById('travel-date');
+    const fromCityInput = document.getElementById('from-city');
+    const continueBtn = document.getElementById('continue-btn');
+    
+    // Set minimum date to tomorrow
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const minDate = tomorrow.toISOString().split('T')[0];
+    dateInput.min = minDate;
+    
+    function updateContinueState() {
+        const hasDate = !!dateInput.value;
+        const hasFrom = !!(fromCityInput.value || '').trim();
+        continueBtn.disabled = !(hasDate && hasFrom);
+    }
+
+    dateInput.addEventListener('change', updateContinueState);
+    fromCityInput.addEventListener('input', updateContinueState);
+    updateContinueState();
+    
+    // Handle form submission
+    document.getElementById('date-form').addEventListener('submit', function(e) {
+        if (!dateInput.value || !(fromCityInput.value || '').trim()) {
+            e.preventDefault();
+            return false;
+        }
+        return true;
+    });
+});
+</script>
+{% endblock %}

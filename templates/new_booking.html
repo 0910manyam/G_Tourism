@@ -1,0 +1,1023 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-5xl mx-auto">
+        <!-- Progress Steps -->
+        <div class="mb-12">
+            <ol class="flex items-center w-full">
+                <li class="flex w-full items-center text-blue-600">
+                    <div class="flex items-center justify-center w-10 h-10 bg-blue-100 rounded-full lg:h-12 lg:w-12 shrink-0">
+                        <span class="text-blue-600 font-medium">1</span>
+                    </div>
+                    <div class="w-full h-2 bg-blue-600 mx-2"></div>
+                </li>
+                <li class="flex w-full items-center">
+                    <div class="flex items-center justify-center w-10 h-10 bg-gray-100 rounded-full lg:h-12 lg:w-12 shrink-0">
+                        <span class="text-gray-500">2</span>
+                    </div>
+                    <div class="w-full h-2 bg-gray-200 mx-2"></div>
+                </li>
+                <li class="flex items-center">
+                    <div class="flex items-center justify-center w-10 h-10 bg-gray-100 rounded-full lg:h-12 lg:w-12 shrink-0">
+                        <span class="text-gray-500">3</span>
+                    </div>
+                </li>
+            </ol>
+        </div>
+
+        <div class="bg-white shadow-xl rounded-lg overflow-hidden">
+            <!-- Step 1: Select Travel Details -->
+            <div id="step1" class="p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">Travel Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Destination Card -->
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <h3 class="font-medium text-gray-700 mb-2">Destination</h3>
+                        <div class="flex items-center">
+                            <img src="{{ destination.image_url or url_for('static', filename='images/default-destination.jpg') }}" 
+                                 alt="{{ destination.name }}" 
+                                 class="w-16 h-16 object-cover rounded-md">
+                            <div class="ml-4">
+                                <h4 class="font-semibold">{{ destination.name }}</h4>
+                                <p class="text-sm text-gray-500">{{ destination.location }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Travel Dates -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Travel Date</label>
+                        <input type="date" id="travel-date" 
+                               class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    
+                    <!-- Number of Travelers -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Travelers</label>
+                        <select id="num-travelers" class="w-full px-4 py-2 border border-gray-300 rounded-md">
+                            <option value="1">1 Traveler</option>
+                            <option value="2">2 Travelers</option>
+                            <option value="3">3 Travelers</option>
+                            <option value="4">4 Travelers</option>
+                            <option value="5">5+ Travelers</option>
+                        </select>
+                    </div>
+                    
+                    <!-- Transport Type -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Transport Type</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-type="flight" 
+                                    class="transport-option p-3 border rounded-md text-center hover:bg-blue-50 hover:border-blue-500">
+                                <i class="fas fa-plane text-blue-500 text-xl mb-1"></i>
+                                <p class="text-sm">Flight</p>
+                            </button>
+                            <button type="button" data-type="train" 
+                                    class="transport-option p-3 border rounded-md text-center hover:bg-green-50 hover:border-green-500">
+                                <i class="fas fa-train text-green-500 text-xl mb-1"></i>
+                                <p class="text-sm">Train</p>
+                            </button>
+                            <button type="button" data-type="bus" 
+                                    class="transport-option p-3 border rounded-md text-center hover:bg-purple-50 hover:border-purple-500">
+                                <i class="fas fa-bus text-purple-500 text-xl mb-1"></i>
+                                <p class="text-sm">Bus</p>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-8 flex justify-end">
+                    <button id="next-to-step2" 
+                            class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                        Next: Select Transport
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 2: Select Transport (will be shown via JavaScript) -->
+            <div id="step2" class="p-6 hidden">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">Select Your Transport</h2>
+                
+                <!-- Transport Search Form -->
+                <div class="bg-gray-50 p-4 rounded-lg mb-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">From</label>
+                            <select id="from-city" class="w-full px-3 py-2 border border-gray-300 rounded-md">
+                                <option value="">Select city</option>
+                                <option value="DEL">Delhi (DEL)</option>
+                                <option value="BOM">Mumbai (BOM)</option>
+                                <option value="BLR">Bangalore (BLR)</option>
+                                <option value="MAA">Chennai (MAA)</option>
+                                <option value="CCU">Kolkata (CCU)</option>
+                                <option value="HYD">Hyderabad (HYD)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">To</label>
+                            <input type="text" id="to-city" class="w-full px-3 py-2 border border-gray-300 rounded-md" 
+                                   value="{{ destination.name }}" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                            <input type="date" id="search-date" class="w-full px-3 py-2 border border-gray-300 rounded-md" 
+                                   min="{{ now }}">
+                        </div>
+                    </div>
+                    <div class="mt-4 flex justify-end">
+                        <button id="search-transport" 
+                                class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                            <i class="fas fa-search mr-2"></i>Search
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Transport Filters -->
+                <div class="flex flex-wrap items-center gap-4 mb-6">
+                    <div class="text-sm font-medium text-gray-700">Filters:</div>
+                    <div class="flex items-center">
+                        <input type="checkbox" id="filter-nonstop" class="h-4 w-4 text-blue-600 rounded">
+                        <label for="filter-nonstop" class="ml-2 text-sm text-gray-700">Non-stop only</label>
+                    </div>
+                    <div class="flex items-center">
+                        <input type="checkbox" id="filter-refundable" class="h-4 w-4 text-blue-600 rounded">
+                        <label for="filter-refundable" class="ml-2 text-sm text-gray-700">Free cancellation</label>
+                    </div>
+                    <div class="flex-1"></div>
+                    <div class="text-sm">
+                        <label for="sort-by" class="text-gray-700 mr-2">Sort by:</label>
+                        <select id="sort-by" class="border border-gray-300 rounded-md text-sm p-1">
+                            <option value="price-asc">Price (Low to High)</option>
+                            <option value="price-desc">Price (High to Low)</option>
+                            <option value="duration-asc">Duration (Shortest)</option>
+                            <option value="departure-asc">Departure (Earliest)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Transport Options -->
+                <div id="transport-options" class="space-y-4">
+                    <div class="text-center py-12">
+                        <i class="fas fa-search text-gray-300 text-4xl mb-2"></i>
+                        <p class="text-gray-500">Search for transport options to {{ destination.name }}</p>
+                    </div>
+                </div>
+                
+                <div class="mt-8 flex justify-between">
+                    <button id="back-to-step1" 
+                            class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">
+                        Back
+                    </button>
+                    <button id="next-to-step3" 
+                            class="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                            disabled>
+                        Next: Review & Pay
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 3: Review & Pay (will be shown via JavaScript) -->
+            <div id="step3" class="p-6 hidden">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">Review & Pay</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="md:col-span-2">
+                        <div class="bg-gray-50 p-6 rounded-lg">
+                            <h3 class="text-lg font-semibold mb-4">Trip Details</h3>
+                            <div id="trip-details">
+                                <!-- Trip details will be filled by JavaScript -->
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6 bg-gray-50 p-6 rounded-lg">
+                            <h3 class="text-lg font-semibold mb-4">Passenger Details</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                                    <input type="text" id="passenger-name" 
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-md">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                                    <input type="email" id="passenger-email" 
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-md">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
+                                    <input type="tel" id="passenger-phone" 
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-md">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <div class="bg-white border border-gray-200 rounded-lg p-6 sticky top-4">
+                            <h3 class="text-lg font-semibold mb-4">Price Summary</h3>
+                            <div id="price-summary" class="space-y-3">
+                                <!-- Price summary will be filled by JavaScript -->
+                            </div>
+                            <div class="mt-6 pt-4 border-t border-gray-200">
+                                <div class="flex justify-between items-center mb-4">
+                                    <span class="font-semibold">Total</span>
+                                    <span id="total-amount" class="text-xl font-bold">₹0</span>
+                                </div>
+                                <div class="flex items-center mb-4">
+                                    <input type="checkbox" id="use-points" class="h-4 w-4 text-blue-600">
+                                    <label for="use-points" class="ml-2 text-sm text-gray-700">
+                                        Use my points (1000 points = ₹100 off)
+                                    </label>
+                                </div>
+                                <button id="pay-now" 
+                                        class="w-full bg-green-600 text-white py-3 px-4 rounded-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
+                                    Pay Now
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-8 flex justify-between">
+                    <button id="back-to-step2" 
+                            class="px-6 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50">
+                        Back
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Transport Option Template (Hidden) -->
+<template id="transport-option-template">
+    <div class="border rounded-lg overflow-hidden hover:shadow-md transition-shadow">
+        <div class="p-4">
+            <div class="flex justify-between items-start">
+                <div>
+                    <div class="flex items-center">
+                        <div class="w-10 h-10 flex items-center justify-center bg-blue-50 rounded-full mr-3">
+                            <i class="fas fa-plane text-blue-500"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-semibold" data-name>Flight Number</h4>
+                            <p class="text-sm text-gray-500" data-duration>Duration</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex items-center space-x-4">
+                        <div>
+                            <div class="text-sm font-medium" data-departure-time>10:00</div>
+                            <div class="text-xs text-gray-500" data-departure-location>City</div>
+                        </div>
+                        <div class="flex-1 border-t-2 border-dashed border-gray-300 mx-2"></div>
+                        <div class="text-right">
+                            <div class="text-sm font-medium" data-arrival-time>12:00</div>
+                            <div class="text-xs text-gray-500" data-arrival-location>City</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xl font-bold" data-price>₹0</div>
+                    <button class="mt-2 px-4 py-1 bg-blue-100 text-blue-600 text-sm rounded-full hover:bg-blue-200">
+                        Select
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<!-- Trip Detail Item Template (Hidden) -->
+<template id="trip-detail-item">
+    <div class="flex justify-between py-2">
+        <span class="text-gray-600" data-label>Label</span>
+        <span class="font-medium" data-value>Value</span>
+    </div>
+</template>
+
+<!-- Price Summary Item Template (Hidden) -->
+<template id="price-item">
+    <div class="flex justify-between">
+        <span class="text-gray-600" data-label>Label</span>
+        <span data-value>₹0</span>
+    </div>
+</template>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // DOM Elements
+    const step1 = document.getElementById('step1');
+    const step2 = document.getElementById('step2');
+    const step3 = document.getElementById('step3');
+    const nextToStep2Btn = document.getElementById('next-to-step2');
+    const nextToStep3Btn = document.getElementById('next-to-step3');
+    const backToStep1Btn = document.getElementById('back-to-step1');
+    const backToStep2Btn = document.getElementById('back-to-step2');
+    const payNowBtn = document.getElementById('pay-now');
+    const transportOptions = document.querySelectorAll('.transport-option');
+    const transportOptionsContainer = document.getElementById('transport-options');
+    const tripDetailsContainer = document.getElementById('trip-details');
+    const priceSummaryContainer = document.getElementById('price-summary');
+    const totalAmountEl = document.getElementById('total-amount');
+    const usePointsCheckbox = document.getElementById('use-points');
+    
+    // State
+    let selectedTransportType = null;
+    let selectedTransport = null;
+    let bookingData = {
+        destination: {
+            id: "{{ destination.id }}",
+            name: "{{ destination.name }}",
+            location: "{{ destination.location }}",
+            image: "{{ destination.image_url }}",
+            basePrice: {{ destination.base_price|default(1000) }}
+        },
+        travelDate: '',
+        numTravelers: 1,
+        transportType: null,
+        transport: null,
+        passenger: {
+            name: '',
+            email: '',
+            phone: ''
+        },
+        price: {
+            base: 0,
+            transport: 0,
+            tax: 0,
+            discount: 0,
+            total: 0
+        }
+    };
+
+    // Mock data for transport options (in a real app, this would come from an API)
+    const mockTransportData = {
+        flight: [
+            {
+                id: 'flt-001',
+                airline: 'IndiGo',
+                flightNumber: '6E-123',
+                departure: { time: '06:00', location: 'Delhi (DEL)', code: 'DEL' },
+                arrival: { time: '08:15', location: '{{ destination.name }} (Hampi)', code: 'HMP' },
+                duration: '2h 15m',
+                price: 5200,
+                stops: 0,
+                isRefundable: true,
+                amenities: ['Meal', 'Cabin Baggage', 'Check-in Baggage']
+            },
+            {
+                id: 'flt-002',
+                airline: 'Air India',
+                flightNumber: 'AI-456',
+                departure: { time: '10:30', location: 'Mumbai (BOM)', code: 'BOM' },
+                arrival: { time: '12:45', location: '{{ destination.name }} (Hampi)', code: 'HMP' },
+                duration: '2h 15m',
+                price: 4800,
+                stops: 0,
+                isRefundable: false,
+                amenities: ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
+            },
+            {
+                id: 'flt-003',
+                airline: 'Vistara',
+                flightNumber: 'UK-789',
+                departure: { time: '14:00', location: 'Bangalore (BLR)', code: 'BLR' },
+                arrival: { time: '15:30', location: '{{ destination.name }} (Hampi)', code: 'HMP' },
+                duration: '1h 30m',
+                price: 4500,
+                stops: 0,
+                isRefundable: true,
+                amenities: ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Priority Boarding']
+            },
+            {
+                id: 'flt-004',
+                airline: 'SpiceJet',
+                flightNumber: 'SG-101',
+                departure: { time: '16:30', location: 'Hyderabad (HYD)', code: 'HYD' },
+                arrival: { time: '18:00', location: '{{ destination.name }} (Hampi)', code: 'HMP' },
+                duration: '1h 30m',
+                price: 4700,
+                stops: 1,
+                isRefundable: false,
+                amenities: ['Cabin Baggage', 'Check-in Baggage']
+            },
+            {
+                id: 'flt-005',
+                airline: 'IndiGo',
+                flightNumber: '6E-202',
+                departure: { time: '19:00', location: 'Chennai (MAA)', code: 'MAA' },
+                arrival: { time: '20:45', location: '{{ destination.name }} (Hampi)', code: 'HMP' },
+                duration: '1h 45m',
+                price: 4900,
+                stops: 0,
+                isRefundable: true,
+                amenities: ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
+            }
+        ],
+        train: [
+            {
+                id: 'trn-001',
+                name: 'Hampi Express',
+                number: '16591',
+                departure: { time: '20:00', location: 'Bangalore City (SBC)', code: 'SBC' },
+                arrival: { time: '06:30', location: 'Hospet Junction (HPT)', code: 'HPT' },
+                duration: '10h 30m',
+                price: 1200,
+                type: 'Sleeper Class',
+                isRefundable: true,
+                amenities: ['Food Available', 'Charging Points']
+            },
+            {
+                id: 'trn-002',
+                name: 'Gol Gumbaz Express',
+                number: '17315',
+                departure: { time: '22:30', location: 'Mumbai CSMT (CSMT)', code: 'CSMT' },
+                arrival: { time: '15:45', location: 'Hospet Junction (HPT)', code: 'HPT' },
+                duration: '17h 15m',
+                price: 1800,
+                type: '3A AC',
+                isRefundable: true,
+                amenities: ['Food Available', 'Bedding', 'Charging Points']
+            },
+            {
+                id: 'trn-003',
+                name: 'Haripriya Express',
+                number: '17307',
+                departure: { time: '08:15', location: 'Hyderabad (HYB)', code: 'HYB' },
+                arrival: { time: '18:30', location: 'Hospet Junction (HPT)', code: 'HPT' },
+                duration: '10h 15m',
+                price: 900,
+                type: 'Sleeper',
+                isRefundable: false,
+                amenities: ['Food Available']
+            }
+        ],
+        bus: [
+            {
+                id: 'bus-001',
+                operator: 'KSRTC',
+                departure: { time: '22:00', location: 'Bangalore (Kempegowda)', code: 'KIA2' },
+                arrival: { time: '06:00', location: 'Hospet', code: 'HPT' },
+                duration: '8h 0m',
+                price: 1200,
+                type: 'Sleeper AC',
+                isRefundable: true,
+                amenities: ['AC', 'Water Bottle', 'Blanket', 'Charging Points']
+            },
+            {
+                id: 'bus-002',
+                operator: 'VRL Travels',
+                departure: { time: '20:30', location: 'Goa (Panjim)', code: 'GOX' },
+                arrival: { time: '05:30', location: 'Hospet', code: 'HPT' },
+                duration: '9h 0m',
+                price: 1500,
+                type: 'Sleeper AC',
+                isRefundable: false,
+                amenities: ['AC', 'Water Bottle', 'Blanket']
+            },
+            {
+                id: 'bus-003',
+                operator: 'SRS Travels',
+                departure: { time: '21:30', location: 'Hyderabad (JBS)', code: 'HYD' },
+                arrival: { time: '07:30', location: 'Hospet', code: 'HPT' },
+                duration: '10h 0m',
+                price: 1400,
+                type: 'Sleeper Non-AC',
+                isRefundable: true,
+                amenities: ['Water Bottle', 'Blanket']
+            },
+            {
+                id: 'bus-004',
+                operator: 'Orange Travels',
+                departure: { time: '19:00', location: 'Bangalore (Madiwala)', code: 'BLR' },
+                arrival: { time: '04:00', location: 'Hospet', code: 'HPT' },
+                duration: '9h 0m',
+                price: 1100,
+                type: 'Sleeper AC',
+                isRefundable: true,
+                amenities: ['AC', 'Water Bottle', 'Blanket', 'Snacks']
+            },
+            {
+                id: 'bus-005',
+                operator: 'KPN Travels',
+                departure: { time: '20:00', location: 'Chennai (CMBT)', code: 'MAA' },
+                arrival: { time: '08:00', location: 'Hospet', code: 'HPT' },
+                duration: '12h 0m',
+                price: 1600,
+                type: 'Sleeper AC',
+                isRefundable: true,
+                amenities: ['AC', 'Water Bottle', 'Blanket', 'Dinner']
+            }
+        ]
+    };
+
+    // Event Listeners
+    nextToStep2Btn.addEventListener('click', showTransportOptions);
+    nextToStep3Btn.addEventListener('click', showReviewAndPay);
+    backToStep1Btn.addEventListener('click', () => showStep(1));
+    backToStep2Btn.addEventListener('click', () => showStep(2));
+    payNowBtn.addEventListener('click', processPayment);
+    usePointsCheckbox.addEventListener('change', updatePriceSummary);
+    
+    // New event listeners for transport search
+    document.getElementById('search-transport').addEventListener('click', handleTransportSearch);
+    document.getElementById('filter-nonstop').addEventListener('change', filterAndRenderTransportOptions);
+    document.getElementById('filter-refundable').addEventListener('change', filterAndRenderTransportOptions);
+    document.getElementById('sort-by').addEventListener('change', filterAndRenderTransportOptions);
+    
+    // Set default date to tomorrow
+    const setDefaultDate = () => {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        document.getElementById('search-date').valueAsDate = tomorrow;
+    };
+    setDefaultDate();
+    
+    // Auto-select Mumbai as default origin for better UX
+    document.getElementById('from-city').value = 'BOM';
+
+    // Transport type selection
+    transportOptions.forEach(option => {
+        option.addEventListener('click', function() {
+            transportOptions.forEach(opt => opt.classList.remove('border-blue-500', 'bg-blue-50'));
+            this.classList.add('border-blue-500', 'bg-blue-50');
+            selectedTransportType = this.dataset.type;
+            bookingData.transportType = selectedTransportType;
+        });
+    });
+
+    // Date input
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    document.getElementById('travel-date').min = tomorrow.toISOString().split('T')[0];
+
+    // Number of travelers
+    document.getElementById('num-travelers').addEventListener('change', function() {
+        bookingData.numTravelers = parseInt(this.value);
+    });
+
+    // Functions
+    function showStep(stepNumber) {
+        step1.classList.add('hidden');
+        step2.classList.add('hidden');
+        step3.classList.add('hidden');
+        
+        if (stepNumber === 1) step1.classList.remove('hidden');
+        if (stepNumber === 2) step2.classList.remove('hidden');
+        if (stepNumber === 3) step3.classList.remove('hidden');
+    }
+
+    function showTransportOptions() {
+        if (!selectedTransportType) {
+            alert('Please select a transport type');
+            return;
+        }
+
+        // Set the travel date in the search form
+        const travelDate = document.getElementById('travel-date').value;
+        if (!travelDate) {
+            alert('Please select a travel date');
+            return;
+        }
+        document.getElementById('search-date').value = travelDate;
+        
+        // Show loading state
+        const transportOptions = document.getElementById('transport-options');
+        transportOptions.innerHTML = `
+            <div class="text-center py-12">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
+                <p class="mt-2 text-gray-600">Loading options...</p>
+            </div>
+        `;
+        
+        showStep(2);
+        
+        // Auto-trigger search with default values
+        setTimeout(handleTransportSearch, 500);
+    }
+
+    function handleTransportSearch() {
+        const fromCity = document.getElementById('from-city').value;
+        const searchDate = document.getElementById('search-date').value;
+        
+        if (!fromCity) {
+            alert('Please select origin city');
+            return;
+        }
+        
+        if (!searchDate) {
+            alert('Please select travel date');
+            return;
+        }
+        
+        // Show loading state
+        const transportOptions = document.getElementById('transport-options');
+        transportOptions.innerHTML = `
+            <div class="text-center py-12">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
+                <p class="mt-2 text-gray-600">Searching for ${selectedTransportType} options...</p>
+            </div>
+        `;
+        
+        // Simulate API call delay
+        setTimeout(() => {
+            filterAndRenderTransportOptions();
+        }, 1000);
+    }
+    
+    function filterAndRenderTransportOptions() {
+        const nonStopOnly = document.getElementById('filter-nonstop').checked;
+        const refundableOnly = document.getElementById('filter-refundable').checked;
+        const sortBy = document.getElementById('sort-by').value;
+        
+        // Get filtered and sorted options
+        let options = [...mockTransportData[selectedTransportType]];
+        
+        // Apply filters
+        if (nonStopOnly) {
+            options = options.filter(option => option.stops === 0);
+        }
+        
+        if (refundableOnly) {
+            options = options.filter(option => option.isRefundable);
+        }
+        
+        // Apply sorting
+        options.sort((a, b) => {
+            switch(sortBy) {
+                case 'price-asc':
+                    return a.price - b.price;
+                case 'price-desc':
+                    return b.price - a.price;
+                case 'duration-asc': {
+                    const aDuration = parseDuration(a.duration);
+                    const bDuration = parseDuration(b.duration);
+                    return aDuration - bDuration;
+                }
+                case 'departure-asc': {
+                    return a.departure.time.localeCompare(b.departure.time);
+                }
+                default:
+                    return 0;
+            }
+        });
+        
+        renderTransportOptions(selectedTransportType, options);
+    }
+    
+    function parseDuration(duration) {
+        // Convert '2h 30m' to minutes (150)
+        const [hours, minutes] = duration.match(/\d+/g).map(Number);
+        return (hours * 60) + (minutes || 0);
+    }
+    
+    function renderTransportOptions(type, options) {
+        const transportOptionsContainer = document.getElementById('transport-options');
+        transportOptionsContainer.innerHTML = '<div class="text-center py-8"><div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div><p class="mt-2 text-gray-500">Loading transport options...</p></div>';
+
+        // Simulate API call delay
+        setTimeout(() => {
+            const container = document.getElementById('transport-options');
+            const template = document.getElementById('transport-option-template');
+            
+            container.innerHTML = '';
+            
+            if (!options || options.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12">
+                        <i class="fas fa-search text-gray-300 text-4xl mb-2"></i>
+                        <p class="text-gray-500">No ${type} options found matching your criteria</p>
+                        <button onclick="handleTransportSearch()" class="mt-4 px-4 py-2 bg-blue-100 text-blue-600 rounded-md hover:bg-blue-200">
+                            Try different filters
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            options.forEach(option => {
+                const card = template.content.cloneNode(true).querySelector('div');
+            
+            // Add refundable badge if applicable
+            if (option.isRefundable) {
+                const badge = document.createElement('span');
+                badge.className = 'ml-2 px-2 py-0.5 bg-green-100 text-green-800 text-xs rounded-full';
+                badge.textContent = 'Free Cancellation';
+                card.querySelector('[data-name]').appendChild(badge);
+            }
+            
+            // Add stops info for flights
+            if (type === 'flight') {
+                card.querySelector('[data-name]').prepend(`${option.airline} ${option.flightNumber} `);
+                const durationText = `${option.duration}`;
+                const stopsText = option.stops === 0 ? '• Non-stop' : `• ${option.stops} stop${option.stops > 1 ? 's' : ''}`;
+                card.querySelector('[data-duration]').textContent = `${durationText} ${stopsText}`;
+                
+                // Add airline logo (simplified)
+                const airlineLogo = document.createElement('div');
+                airlineLogo.className = 'w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold mr-3';
+                airlineLogo.textContent = option.airline[0];
+                card.querySelector('div.flex').prepend(airlineLogo);
+                
+            } else if (type === 'train') {
+                card.querySelector('[data-name]').textContent = `${option.name} (${option.number})`;
+                card.querySelector('[data-duration]').textContent = `${option.duration} • ${option.type}`;
+            } else if (type === 'bus') {
+                card.querySelector('[data-name]').textContent = option.operator;
+                card.querySelector('[data-duration]').textContent = `${option.duration} • ${option.type}`;
+            }
+            
+            // Common fields
+            card.querySelector('[data-departure-time]').textContent = option.departure.time;
+            card.querySelector('[data-departure-location]').textContent = option.departure.location;
+            card.querySelector('[data-arrival-time]').textContent = option.arrival.time;
+            card.querySelector('[data-arrival-location]').textContent = option.arrival.location;
+            card.querySelector('[data-price]').textContent = `₹${option.price.toLocaleString()}`;
+            
+            // Add amenities if available
+            if (option.amenities && option.amenities.length > 0) {
+                const amenitiesDiv = document.createElement('div');
+                amenitiesDiv.className = 'mt-3 flex flex-wrap gap-2 text-xs text-gray-500';
+                
+                option.amenities.forEach(amenity => {
+                    const amenitySpan = document.createElement('span');
+                    amenitySpan.className = 'inline-flex items-center px-2 py-0.5 rounded bg-gray-100';
+                    amenitySpan.textContent = amenity;
+                    amenitiesDiv.appendChild(amenitySpan);
+                });
+                
+                card.querySelector('.flex-1').appendChild(amenitiesDiv);
+            }
+            
+            // Add select button
+            const selectBtn = card.querySelector('button');
+            selectBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                selectTransport(option, type, card);
+            });
+            
+            container.appendChild(card);
+            });
+            
+            nextToStep3Btn.classList.remove('hidden');
+        }, 1000);
+    }
+
+    function selectTransport(transport, type, element) {
+        selectedTransport = transport;
+        bookingData.transport = transport;
+        bookingData.transportType = type;
+        
+        // Update UI to show selected transport
+        document.querySelectorAll('.transport-option').forEach(opt => {
+            opt.classList.remove('ring-2', 'ring-blue-500');
+        });
+        
+        // Add selected style to the clicked option
+        if (element) {
+            const card = element.querySelector('div');
+            if (card) {
+                card.classList.add('ring-2', 'ring-blue-500');
+            }
+        }
+        
+        // Enable next button
+        nextToStep3Btn.disabled = false;
+    }
+
+    function showReviewAndPay() {
+        if (!selectedTransport) {
+            alert('Please select a transport option');
+            return;
+        }
+
+        updateTripDetails();
+        updatePriceSummary();
+        showStep(3);
+    }
+
+    function updateTripDetails() {
+        const tripItemTemplate = document.getElementById('trip-detail-item');
+        tripDetailsContainer.innerHTML = '';
+
+        // Add destination
+        const destItem = tripItemTemplate.content.cloneNode(true);
+        destItem.querySelector('[data-label]').textContent = 'Destination';
+        destItem.querySelector('[data-value]').textContent = `${bookingData.destination.name}, ${bookingData.destination.location}`;
+        tripDetailsContainer.appendChild(destItem);
+
+        // Add travel date
+        const dateItem = tripItemTemplate.content.cloneNode(true);
+        dateItem.querySelector('[data-label]').textContent = 'Travel Date';
+        const date = new Date(bookingData.travelDate);
+        dateItem.querySelector('[data-value]').textContent = date.toLocaleDateString('en-US', { 
+            weekday: 'long', 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
+        });
+        tripDetailsContainer.appendChild(dateItem);
+
+        // Add travelers
+        const travelersItem = tripItemTemplate.content.cloneNode(true);
+        travelersItem.querySelector('[data-label]').textContent = 'Travelers';
+        travelersItem.querySelector('[data-value]').textContent = 
+            `${bookingData.numTravelers} ${bookingData.numTravelers > 1 ? 'people' : 'person'}`;
+        tripDetailsContainer.appendChild(travelersItem);
+
+        // Add transport details
+        const transportItem = tripItemTemplate.content.cloneNode(true);
+        transportItem.querySelector('[data-label]').textContent = 
+            bookingData.transportType === 'flight' ? 'Flight' : 
+            bookingData.transportType === 'train' ? 'Train' : 'Bus';
+        
+        const transport = bookingData.transport;
+        let transportDetails = '';
+        if (bookingData.transportType === 'flight') {
+            transportDetails = `${transport.airline} ${transport.flightNumber} • ${transport.duration}`;
+        } else if (bookingData.transportType === 'train') {
+            transportDetails = `${transport.name} (${transport.number}) • ${transport.type} • ${transport.duration}`;
+        } else {
+            transportDetails = `${transport.operator} • ${transport.type} • ${transport.duration}`;
+        }
+        
+        transportItem.querySelector('[data-value]').textContent = transportDetails;
+        tripDetailsContainer.appendChild(transportItem);
+    }
+
+    function updatePriceSummary() {
+        // Calculate prices
+        const basePrice = bookingData.destination.basePrice * bookingData.numTravelers;
+        const transportPrice = (bookingData.transport?.price || 0) * bookingData.numTravelers;
+        const subtotal = basePrice + transportPrice;
+        const tax = subtotal * 0.18; // 18% tax
+        const discount = usePointsCheckbox.checked ? Math.min(100, Math.floor({{ current_user.points|default(0) }} / 1000) * 100) : 0;
+        const total = subtotal + tax - discount;
+
+        // Update booking data
+        bookingData.price = {
+            base: basePrice,
+            transport: transportPrice,
+            tax: tax,
+            discount: discount,
+            total: total
+        };
+
+        // Update UI
+        const priceItemTemplate = document.getElementById('price-item');
+        priceSummaryContainer.innerHTML = '';
+
+        // Add base price
+        const baseItem = priceItemTemplate.content.cloneNode(true);
+        baseItem.querySelector('[data-label]').textContent = `Base Price (${bookingData.numTravelers} ${bookingData.numTravelers > 1 ? 'people' : 'person'})`;
+        baseItem.querySelector('[data-value]').textContent = `₹${basePrice.toLocaleString()}`;
+        priceSummaryContainer.appendChild(baseItem);
+
+        // Add transport price
+        if (transportPrice > 0) {
+            const transportItem = priceItemTemplate.content.cloneNode(true);
+            transportItem.querySelector('[data-label]').textContent = 
+                bookingData.transportType === 'flight' ? 'Flight' : 
+                bookingData.transportType === 'train' ? 'Train' : 'Bus';
+            transportItem.querySelector('[data-value]').textContent = `₹${transportPrice.toLocaleString()}`;
+            priceSummaryContainer.appendChild(transportItem);
+        }
+
+        // Add tax
+        const taxItem = priceItemTemplate.content.cloneNode(true);
+        taxItem.querySelector('[data-label]').textContent = 'Taxes & Fees (18%)';
+        taxItem.querySelector('[data-value]').textContent = `₹${tax.toFixed(2)}`;
+        priceSummaryContainer.appendChild(taxItem);
+
+        // Add discount if applicable
+        if (discount > 0) {
+            const discountItem = priceItemTemplate.content.cloneNode(true);
+            discountItem.querySelector('[data-label]').textContent = 'Points Discount';
+            discountItem.querySelector('[data-value]').textContent = `-₹${discount.toFixed(2)}`;
+            discountItem.querySelector('[data-value]').classList.add('text-green-600', 'font-semibold');
+            priceSummaryContainer.appendChild(discountItem);
+        }
+
+        // Update total
+        totalAmountEl.textContent = `₹${total.toFixed(2)}`;
+    }
+
+    async function processPayment() {
+        // Get passenger details
+        bookingData.passenger = {
+            name: document.getElementById('passenger-name').value.trim(),
+            email: document.getElementById('passenger-email').value.trim(),
+            phone: document.getElementById('passenger-phone').value.trim()
+        };
+
+        // Validate passenger details
+        if (!bookingData.passenger.name || !bookingData.passenger.email || !bookingData.passenger.phone) {
+            alert('Please fill in all passenger details');
+            return;
+        }
+
+        // Show loading state
+        const originalText = payNowBtn.innerHTML;
+        payNowBtn.disabled = true;
+        payNowBtn.innerHTML = `
+            <svg class="animate-spin -ml-1 mr-2 h-5 w-5 text-white inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            Processing...
+        `;
+
+        try {
+            // Create a payment order
+            const response = await fetch('/api/create-payment', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'  // Fixed: Removed parentheses
+                },
+                body: JSON.stringify({
+                    amount: Math.round(bookingData.price.total * 100), // Convert to paise
+                    currency: 'INR',
+                    receipt: `booking_${Date.now()}`,
+                    notes: {
+                        destination_id: bookingData.destination.id,
+                        transport_type: bookingData.transportType,
+                        transport_id: bookingData.transport.id,
+                        num_travelers: bookingData.numTravelers,
+                        travel_date: bookingData.travelDate,
+                        use_points: usePointsCheckbox.checked
+                    }
+                })
+            });
+
+            const result = await response.json();
+            
+            if (result.success) {
+                // Open Razorpay payment modal
+                const options = {
+                    key: 'YOUR_RAZORPAY_KEY', // Replace with your Razorpay key
+                    amount: result.order.amount,
+                    currency: result.order.currency,
+                    name: 'GlobeTrotter',
+                    description: `Booking for ${bookingData.destination.name}`,
+                    order_id: result.order.id,
+                    handler: function(response) {
+                        // Handle successful payment
+                        window.location.href = `/booking/confirmation?booking_id=${response.razorpay_order_id}`;
+                    },
+                    prefill: {
+                        name: bookingData.passenger.name,
+                        email: bookingData.passenger.email,
+                        contact: bookingData.passenger.phone
+                    },
+                    theme: {
+                        color: '#4F46E5'
+                    }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.open();
+                
+                rzp.on('payment.failed', function(response) {
+                    alert('Payment failed. Please try again.');
+                    payNowBtn.disabled = false;
+                    payNowBtn.innerHTML = 'Pay Now';
+                });
+            } else {
+                throw new Error(result.error || 'Failed to create payment order');
+            }
+        } catch (error) {
+            console.error('Payment error:', error);
+            alert('An error occurred. Please try again.');
+            payNowBtn.disabled = false;
+            payNowBtn.innerHTML = 'Pay Now';
+        }
+    }
+
+    // Initialize
+    showStep(1);
+});
+</script>
+
+<style>
+    .transport-option {
+        transition: all 0.2s ease;
+    }
+    .transport-option:hover {
+        transform: translateY(-2px);
+    }
+    .transport-option.selected {
+        border-color: #3b82f6;
+        background-color: #eff6ff;
+    }
+    
+    /* Animation for loading */
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    
+    .animate-spin {
+        animation: spin 1s linear infinite;
+    }
+</style>
+{% endblock %}

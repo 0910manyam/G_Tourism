@@ -1,4 +1,6 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+
+# ...existing code...
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -7,12 +9,16 @@ from datetime import datetime
 import os
 import json
 from verification_service import comprehensive_verification
+from rarity_scoring import calculate_rarity_score, calculate_points_reward, get_all_destinations_metrics
+
 from dotenv import load_dotenv
+from flask_migrate import Migrate
 
 # Load environment variables from .env if present
 load_dotenv()
 
 app = Flask(__name__)
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 app.config['SECRET_KEY'] = 'your-secret-key-here-change-in-production'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///gamified_tourism.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -20,21 +26,142 @@ app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['TEMPLATES_AUTO_RELOAD'] = True  # Auto-reload templates in development
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 
-# Email configuration (optional - for OTP sending)
-# Set these environment variables to enable email sending
-app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
-app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
-app.config['MAIL_USERNAME'] = os.getenv('MAIL_USERNAME')
-app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
-# Normalize TLS/SSL flags to booleans
-app.config['MAIL_USE_TLS'] = str(os.getenv('MAIL_USE_TLS', 'True')).lower() in ('1', 'true', 'yes')
-app.config['MAIL_USE_SSL'] = str(os.getenv('MAIL_USE_SSL', 'False')).lower() in ('1', 'true', 'yes')
-app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER')
-
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
-
-# Create upload folder if it doesn't exist
+# Create upload folder if it doesn't exist (after app is defined)
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+
+def _get_mock_transport_data(travel_date, destination=None, origin_city=None):
+    origin_city = (origin_city or 'Mumbai').strip() or 'Mumbai'
+    origin_code = origin_city.split()[0][:3].upper() if origin_city else 'BOM'
+    if destination:
+        dest_city = destination.name
+        dest_location = destination.location
+        # Try to extract city/airport code from location string
+        dest_code = dest_city.split()[0][:3].upper() if dest_city else 'XXX'
+    else:
+        dest_city = 'Goa'
+        dest_location = 'Goa, India'
+        dest_code = 'GOI'
+
+    route_code = f'{origin_code}-{dest_code}'
+
+    mock_data = {
+        'flight': [
+            {
+                'id': f'flt-{route_code}-001',
+                'airline': 'IndiGo',
+                'flightNumber': '6E-123',
+                'departure': {'time': '10:00', 'location': f'{origin_city} ({origin_code})'},
+                'arrival': {'time': '12:00', 'location': f'{dest_city} ({dest_code})'},
+                'duration': '2h 0m',
+                'price': 4500,
+                'stops': 0,
+                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
+            },
+            {
+                'id': f'flt-{route_code}-002',
+                'airline': 'Air India',
+                'flightNumber': 'AI-456',
+                'departure': {'time': '14:30', 'location': f'{origin_city} ({origin_code})'},
+                'arrival': {'time': '16:45', 'location': f'{dest_city} ({dest_code})'},
+                'duration': '2h 15m',
+                'price': 5200,
+                'stops': 0,
+                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
+            },
+            {
+                'id': f'flt-{route_code}-003',
+                'airline': 'Vistara',
+                'flightNumber': 'UK-789',
+                'departure': {'time': '18:00', 'location': f'{origin_city} ({origin_code})'},
+                'arrival': {'time': '20:00', 'location': f'{dest_city} ({dest_code})'},
+                'duration': '2h 0m',
+                'price': 4800,
+                'stops': 1,
+                'amenities': ['Cabin Baggage', 'Check-in Baggage', 'Snack']
+            }
+        ],
+        'train': [
+            {
+                'id': f'trn-{route_code}-001',
+                'name': 'Rajdhani Express',
+                'number': '12951',
+                'departure': {'time': '16:55', 'location': origin_city},
+                'arrival': {'time': '08:30', 'location': dest_city},
+                'duration': '15h 35m',
+                'price': 3500,
+                'type': '3A AC',
+                'amenities': ['Food Included', 'Bedding', 'Charging Points', 'Pantry Car']
+            },
+            {
+                'id': f'trn-{route_code}-002',
+                'name': 'Shatabdi Express',
+                'number': '12009',
+                'departure': {'time': '07:00', 'location': origin_city},
+                'arrival': {'time': '13:00', 'location': dest_city},
+                'duration': '6h 0m',
+                'price': 1800,
+                'type': 'CC',
+                'amenities': ['Meal', 'WiFi', 'Charging Points']
+            },
+            {
+                'id': f'trn-{route_code}-003',
+                'name': 'Duronto Express',
+                'number': '12259',
+                'departure': {'time': '22:00', 'location': origin_city},
+                'arrival': {'time': '06:00', 'location': dest_city},
+                'duration': '8h 0m',
+                'price': 2100,
+                'type': '2S',
+                'amenities': ['Water Bottle', 'Snacks on Board']
+            }
+        ],
+        'bus': [
+            {
+                'id': f'bus-{route_code}-001',
+                'operator': 'Neeta Travels',
+                'departure': {'time': '20:00', 'location': origin_city},
+                'arrival': {'time': '06:00', 'location': dest_city},
+                'duration': '10h 0m',
+                'price': 1500,
+                'type': 'AC Sleeper',
+                'amenities': ['AC', 'Water Bottle', 'Blanket', 'Charging Points']
+            },
+            {
+                'id': f'bus-{route_code}-002',
+                'operator': 'SRS Travels',
+                'departure': {'time': '22:00', 'location': origin_city},
+                'arrival': {'time': '08:00', 'location': dest_city},
+                'duration': '10h 0m',
+                'price': 1200,
+                'type': 'Non-AC Seater',
+                'amenities': ['Water Bottle']
+            },
+            {
+                'id': f'bus-{route_code}-003',
+                'operator': 'KPN Travels',
+                'departure': {'time': '21:00', 'location': origin_city},
+                'arrival': {'time': '07:00', 'location': dest_city},
+                'duration': '10h 0m',
+                'price': 1350,
+                'type': 'AC Sleeper',
+                'amenities': ['AC', 'Blanket', 'Charging Points']
+            }
+        ]
+    }
+
+    day_of_week = _travel_date_to_day_of_week(travel_date)
+    if day_of_week in ['friday', 'saturday', 'sunday']:
+        for transport_key in mock_data:
+            for option in mock_data[transport_key]:
+                option['price'] = int(option['price'] * 1.2)
+
+    return mock_data
+
+    # ...existing code...
+
+
+
+# (already created above)
 
 # Import extensions
 from extensions import db as extensions_db, login_manager as extensions_login_manager
@@ -51,6 +178,9 @@ init_oauth(app)
 # Use the extensions db and login_manager
 db = extensions_db
 login_manager = extensions_login_manager
+
+# Initialize Flask-Migrate
+migrate = Migrate(app, db)
 
 # Import models (they use extensions.db)
 from models import User, Destination, Challenge, Visit, Achievement, UserAchievement, Booking, ChallengeSubmission
@@ -172,9 +302,15 @@ def save_uploaded_file(file):
         return filename
     return None
 
+
 # Register blueprints
 from auth import auth_bp
 app.register_blueprint(auth_bp, url_prefix='/auth')
+
+# Redirect /user/<int:user_id> to the blueprint endpoint for user profile view
+@app.route('/user/<int:user_id>')
+def user_profile_redirect(user_id):
+    return redirect(url_for('auth.view_user_profile', user_id=user_id))
 
 # Routes
 @app.route('/')
@@ -215,9 +351,25 @@ def explore():
         )
     
     destinations = query.all()
-    
+    # Calculate rarity points for each destination
+    all_dests = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_dests)
+    rarity_destinations = []
+    for d in destinations:
+        rarity = calculate_rarity_score(d, metrics['all_visits_count'], metrics['all_ratings'])
+        points = calculate_points_reward(d, rarity, base_points=100, max_points=500)
+        rarity_destinations.append({
+            'id': d.id,
+            'name': d.name,
+            'location': d.location,
+            'category': d.category,
+            'image_url': d.image_url,
+            'rarity_points': points,
+            'rarity_score': round(rarity, 3),
+            'is_offbeat': d.is_offbeat
+        })
     return render_template('explore.html', 
-                         destinations=destinations,
+                         destinations=rarity_destinations,
                          category=category,
                          search_query=search_query)
 
@@ -233,8 +385,15 @@ def destination_detail(destination_id):
             destination_id=destination_id
         ).first() is not None
     
+    # Calculate rarity points for this destination
+    all_dests = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_dests)
+    rarity = calculate_rarity_score(destination, metrics['all_visits_count'], metrics['all_ratings'])
+    points = calculate_points_reward(destination, rarity, base_points=100, max_points=500)
     return render_template('destination.html',
                          destination=destination,
+                         rarity_points=points,
+                         rarity_score=round(rarity, 3),
                          challenges=challenges,
                          user_visited=user_visited)
 
@@ -252,17 +411,31 @@ def checkin(destination_id):
     if existing_visit:
         return jsonify({'success': False, 'message': 'Already checked in to this destination'})
     
+    # Calculate rarity score and points using algorithm
+    all_destinations = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_destinations)
+    
+    rarity_score = calculate_rarity_score(
+        destination,
+        metrics['all_visits_count'],
+        metrics['all_ratings'],
+        user_distance=None  # Can be enhanced with user location later
+    )
+    
+    # Convert rarity score to points (0-1 scale to 100-500 points)
+    points_awarded = calculate_points_reward(destination, rarity_score, base_points=100, max_points=500)
+    
     # Create visit record
     visit = Visit(
         user_id=current_user.id,
         destination_id=destination_id,
-        points_earned=destination.points_reward,
+        points_earned=points_awarded,
         verified=True
     )
     db.session.add(visit)
     
     # Update user points and level
-    current_user.points += destination.points_reward
+    current_user.points += points_awarded
     current_user.level = calculate_level(current_user.points)
     
     # Update destination popularity
@@ -275,9 +448,10 @@ def checkin(destination_id):
     
     return jsonify({
         'success': True,
-        'points_earned': destination.points_reward,
+        'points_earned': points_awarded,
         'total_points': current_user.points,
-        'level': current_user.level
+        'level': current_user.level,
+        'rarity_score': round(rarity_score, 3)
     })
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -296,16 +470,43 @@ def logout():
 
 @app.route('/leaderboard')
 def leaderboard():
-    top_users = User.query.order_by(User.points.desc()).limit(50).all()
+    query = request.args.get('q', '').strip()
+    if query:
+        top_users = User.query.filter(
+            (User.username.ilike(f'%{query}%')) | (User.email.ilike(f'%{query}%'))
+        ).order_by(User.points.desc()).limit(50).all()
+    else:
+        top_users = User.query.order_by(User.points.desc()).limit(50).all()
     return render_template('leaderboard.html', users=top_users)
 
-@app.route('/profile')
+@app.route('/profile', methods=['GET', 'POST'])
 @login_required
 def profile():
-    user_visits = Visit.query.filter_by(user_id=current_user.id).order_by(Visit.visit_date.desc()).all()
-    user_achievements = UserAchievement.query.filter_by(user_id=current_user.id).all()
-    
+    user = current_user
+    if request.method == 'POST':
+        bio = request.form.get('bio', '').strip()
+        user.bio = bio
+        # Handle profile image upload
+        if 'profile_image' in request.files:
+            image = request.files['profile_image']
+            if image and image.filename:
+                from werkzeug.utils import secure_filename
+                import os
+                filename = secure_filename(image.filename)
+                upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles')
+                os.makedirs(upload_folder, exist_ok=True)
+                image_path = os.path.join(upload_folder, filename)
+                image.save(image_path)
+                user.profile_image = f'uploads/profiles/{filename}'
+        from models import db
+        db.session.commit()
+        from flask import flash
+        flash('Profile updated successfully!', 'success')
+        return redirect(url_for('profile'))
+    user_visits = Visit.query.filter_by(user_id=user.id).order_by(Visit.visit_date.desc()).all()
+    user_achievements = UserAchievement.query.filter_by(user_id=user.id).all()
     return render_template('profile.html',
+                         user=user,
                          visits=user_visits,
                          achievements=user_achievements)
 
@@ -315,255 +516,34 @@ def profile():
 def book_destination(destination_id):
     """Render the booking page with date selection"""
     destination = Destination.query.get_or_404(destination_id)
-    return render_template('booking_date_select.html', destination=destination)
+    default_transport = request.args.get('transport', '').strip().lower()
+    if default_transport not in ['flight', 'train', 'bus']:
+        default_transport = ''
+    from_city = request.args.get('from_city', '').strip()
+    return render_template('booking_date_select.html', destination=destination, default_transport=default_transport, from_city=from_city)
 
 def _travel_date_to_day_of_week(travel_date):
     if not travel_date:
         return None
+
+    if isinstance(travel_date, datetime):
+        return travel_date.strftime('%A').lower()
+
     try:
-        day_num = datetime.strptime(travel_date, '%Y-%m-%d').weekday()
-        return ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'][day_num]
+        return datetime.strptime(travel_date, '%Y-%m-%d').strftime('%A').lower()
     except Exception:
         return None
-
-def _get_mock_transport_data(travel_date):
-    mock_data = {
-        'flight': [
-            {
-                'id': 'flt-001',
-                'airline': 'IndiGo',
-                'flightNumber': '6E-123',
-                'departure': {'time': '10:00', 'location': 'Mumbai (BOM)'},
-                'arrival': {'time': '12:00', 'location': 'Goa (GOI)'},
-                'duration': '2h 0m',
-                'price': 4500,
-                'stops': 0,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
-            },
-            {
-                'id': 'flt-002',
-                'airline': 'Air India',
-                'flightNumber': 'AI-456',
-                'departure': {'time': '14:30', 'location': 'Mumbai (BOM)'},
-                'arrival': {'time': '16:45', 'location': 'Goa (GOI)'},
-                'duration': '2h 15m',
-                'price': 5200,
-                'stops': 0,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
-            },
-            {
-                'id': 'flt-003',
-                'airline': 'Vistara',
-                'flightNumber': 'UK-789',
-                'departure': {'time': '08:15', 'location': 'Delhi (DEL)'},
-                'arrival': {'time': '10:30', 'location': 'Mumbai (BOM)'},
-                'duration': '2h 15m',
-                'price': 5800,
-                'stops': 0,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Entertainment']
-            },
-            {
-                'id': 'flt-004',
-                'airline': 'SpiceJet',
-                'flightNumber': 'SG-321',
-                'departure': {'time': '16:45', 'location': 'Bangalore (BLR)'},
-                'arrival': {'time': '18:30', 'location': 'Chennai (MAA)'},
-                'duration': '1h 45m',
-                'price': 3200,
-                'stops': 0,
-                'amenities': ['Cabin Baggage', 'Check-in Baggage']
-            },
-            {
-                'id': 'flt-005',
-                'airline': 'GoAir',
-                'flightNumber': 'G8-567',
-                'departure': {'time': '11:20', 'location': 'Mumbai (BOM)'},
-                'arrival': {'time': '13:40', 'location': 'Bangalore (BLR)'},
-                'duration': '2h 20m',
-                'price': 4100,
-                'stops': 0,
-                'amenities': ['Cabin Baggage', 'Check-in Baggage', 'Snack']
-            },
-            {
-                'id': 'flt-006',
-                'airline': 'Akasa Air',
-                'flightNumber': 'QP-212',
-                'departure': {'time': '06:50', 'location': 'Hyderabad (HYD)'},
-                'arrival': {'time': '08:20', 'location': 'Bangalore (BLR)'},
-                'duration': '1h 30m',
-                'price': 2900,
-                'stops': 0,
-                'amenities': ['Cabin Baggage', 'Check-in Baggage']
-            },
-            {
-                'id': 'flt-007',
-                'airline': 'IndiGo',
-                'flightNumber': '6E-902',
-                'departure': {'time': '19:10', 'location': 'Chennai (MAA)'},
-                'arrival': {'time': '21:05', 'location': 'Delhi (DEL)'},
-                'duration': '1h 55m',
-                'price': 5400,
-                'stops': 0,
-                'amenities': ['Cabin Baggage', 'Check-in Baggage']
-            },
-            {
-                'id': 'flt-008',
-                'airline': 'Air India',
-                'flightNumber': 'AI-980',
-                'departure': {'time': '12:05', 'location': 'Kolkata (CCU)'},
-                'arrival': {'time': '14:20', 'location': 'Mumbai (BOM)'},
-                'duration': '2h 15m',
-                'price': 6100,
-                'stops': 1,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
-            }
-        ],
-        'train': [
-            {
-                'id': 'trn-001',
-                'name': 'Rajdhani Express',
-                'number': '12951',
-                'departure': {'time': '16:55', 'location': 'Mumbai CSMT'},
-                'arrival': {'time': '08:30', 'location': 'New Delhi (NDLS)'},
-                'duration': '15h 35m',
-                'price': 3500,
-                'type': '3A AC',
-                'amenities': ['Food Included', 'Bedding', 'Charging Points', 'Pantry Car']
-            },
-            {
-                'id': 'trn-002',
-                'name': 'Shatabdi Express',
-                'number': '12009',
-                'departure': {'time': '14:30', 'location': 'New Delhi (NDLS)'},
-                'arrival': {'time': '20:45', 'location': 'Bhopal (BPL)'},
-                'duration': '6h 15m',
-                'price': 1250,
-                'type': 'Executive Class',
-                'amenities': ['Meal', 'Newspaper', 'Water Bottle']
-            },
-            {
-                'id': 'trn-003',
-                'name': 'Duronto Express',
-                'number': '12259',
-                'departure': {'time': '23:00', 'location': 'Mumbai CSMT'},
-                'arrival': {'time': '07:30', 'location': 'Ahmedabad (ADI)'},
-                'duration': '8h 30m',
-                'price': 1800,
-                'type': '2S',
-                'amenities': ['Water Bottle', 'Snacks on Board']
-            },
-            {
-                'id': 'trn-004',
-                'name': 'Vande Bharat Express',
-                'number': '20901',
-                'departure': {'time': '06:00', 'location': 'New Delhi (NDLS)'},
-                'arrival': {'time': '14:45', 'location': 'Varanasi (BSB)'},
-                'duration': '8h 45m',
-                'price': 2900,
-                'type': 'Executive Class',
-                'amenities': ['Meal', 'WiFi', 'Infotainment', 'Charging Points']
-            },
-            {
-                'id': 'trn-005',
-                'name': 'Garib Rath',
-                'number': '12909',
-                'departure': {'time': '19:55', 'location': 'Mumbai CSMT'},
-                'arrival': {'time': '10:30', 'location': 'Ahmedabad (ADI)'},
-                'duration': '14h 35m',
-                'price': 950,
-                'type': '3A',
-                'amenities': ['Charging Points', 'Pantry Car']
-            },
-            {
-                'id': 'trn-006',
-                'name': 'Tejas Express',
-                'number': '22119',
-                'departure': {'time': '05:50', 'location': 'Mumbai CSMT'},
-                'arrival': {'time': '12:30', 'location': 'Pune (PUNE)'},
-                'duration': '6h 40m',
-                'price': 1700,
-                'type': 'CC',
-                'amenities': ['Meal', 'WiFi', 'Charging Points']
-            }
-        ],
-        'bus': [
-            {
-                'id': 'bus-001',
-                'operator': 'Neeta Travels',
-                'departure': {'time': '20:00', 'location': 'Mumbai'},
-                'arrival': {'time': '06:00', 'location': 'Goa'},
-                'duration': '10h 0m',
-                'price': 1500,
-                'type': 'AC Sleeper',
-                'amenities': ['AC', 'Water Bottle', 'Blanket', 'Charging Points']
-            },
-            {
-                'id': 'bus-002',
-                'operator': 'SRS Travels',
-                'departure': {'time': '22:30', 'location': 'Bangalore'},
-                'arrival': {'time': '06:30', 'location': 'Chennai'},
-                'duration': '8h 0m',
-                'price': 800,
-                'type': 'Non-AC Seater',
-                'amenities': ['Water Bottle']
-            },
-            {
-                'id': 'bus-003',
-                'operator': 'KPN Travels',
-                'departure': {'time': '21:30', 'location': 'Chennai'},
-                'arrival': {'time': '06:00', 'location': 'Bangalore'},
-                'duration': '8h 30m',
-                'price': 1200,
-                'type': 'AC Sleeper (2+1)',
-                'amenities': ['AC', 'Blanket', 'Water Bottle', 'Snacks', 'WiFi']
-            },
-            {
-                'id': 'bus-004',
-                'operator': 'Sugama Tourist',
-                'departure': {'time': '23:00', 'location': 'Mumbai'},
-                'arrival': {'time': '10:00', 'location': 'Pune'},
-                'duration': '11h 0m',
-                'price': 900,
-                'type': 'AC Sleeper',
-                'amenities': ['AC', 'Water Bottle', 'Blanket']
-            },
-            {
-                'id': 'bus-005',
-                'operator': 'VRL Travels',
-                'departure': {'time': '18:45', 'location': 'Hyderabad'},
-                'arrival': {'time': '05:30', 'location': 'Bangalore'},
-                'duration': '10h 45m',
-                'price': 1350,
-                'type': 'AC Sleeper',
-                'amenities': ['AC', 'Blanket', 'Charging Points']
-            },
-            {
-                'id': 'bus-006',
-                'operator': 'Orange Tours',
-                'departure': {'time': '19:30', 'location': 'Visakhapatnam'},
-                'arrival': {'time': '06:15', 'location': 'Hyderabad'},
-                'duration': '10h 45m',
-                'price': 1100,
-                'type': 'AC Seater',
-                'amenities': ['AC', 'Water Bottle', 'Charging Points']
-            }
-        ]
-    }
-
-    day_of_week = _travel_date_to_day_of_week(travel_date)
-    if day_of_week in ['friday', 'saturday', 'sunday']:
-        for transport_key in mock_data:
-            for option in mock_data[transport_key]:
-                option['price'] = int(option['price'] * 1.2)
-
-    return mock_data
 
 @app.route('/book/<int:destination_id>/transport-options', methods=['GET'])
 @login_required
 def book_transport_options(destination_id):
     destination = Destination.query.get_or_404(destination_id)
     travel_date = request.args.get('date')
-    return render_template('booking.html', destination=destination, travel_date=travel_date)
+    default_transport = request.args.get('transport', '').strip().lower()
+    if default_transport not in ['flight', 'train', 'bus']:
+        default_transport = ''
+    from_city = request.args.get('from_city', '').strip()
+    return render_template('booking.html', destination=destination, travel_date=travel_date, default_transport=default_transport, from_city=from_city)
 
 @app.route('/book/transport-options', methods=['GET'])
 @login_required
@@ -571,7 +551,15 @@ def get_transport_options():
     """Get transport options (flight, train, bus) for the booking"""
     transport_type = request.args.get('type')
     travel_date = request.args.get('date')
-    mock_data = _get_mock_transport_data(travel_date)
+    destination_id = request.args.get('destination_id')
+    from_city = request.args.get('from_city', '').strip()
+    destination = None
+    if destination_id:
+        try:
+            destination = Destination.query.get(int(destination_id))
+        except Exception:
+            destination = None
+    mock_data = _get_mock_transport_data(travel_date, destination, from_city)
     
     if transport_type not in mock_data:
         return jsonify({'success': False, 'message': 'Invalid transport type'}), 400
@@ -599,6 +587,7 @@ def create_booking():
     travel_date = data.get('travel_date')
     num_people = int(data.get('num_people') or 1)
     use_points = bool(data.get('use_points'))
+    from_city = (data.get('from_city') or '').strip()
 
     if transport_type not in ['flight', 'train', 'bus']:
         return jsonify({'success': False, 'message': 'Invalid transport type'}), 400
@@ -609,7 +598,7 @@ def create_booking():
     if num_people < 1 or num_people > 10:
         return jsonify({'success': False, 'message': 'Invalid number of people'}), 400
 
-    all_options = _get_mock_transport_data(travel_date)
+    all_options = _get_mock_transport_data(travel_date, destination, from_city)
     selected_option = None
     for option in all_options.get(transport_type, []):
         if option.get('id') == transport_id:
@@ -691,7 +680,23 @@ def payment_success(booking_id):
     if booking.points_used > 0:
         current_user.points = max(0, current_user.points - booking.points_used)
 
-    points_earned = int((booking.destination.points_reward or 0) * booking.num_people)
+    points_earned_per_person = int((booking.destination.points_reward or 0) * 0.5)
+    
+    # Apply rarity scoring to booking points
+    all_destinations = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_destinations)
+    
+    rarity_score = calculate_rarity_score(
+        booking.destination,
+        metrics['all_visits_count'],
+        metrics['all_ratings'],
+        user_distance=None
+    )
+    
+    # Enhanced points based on rarity and number of people
+    base_points = calculate_points_reward(booking.destination, rarity_score, base_points=50, max_points=300)
+    points_earned = int(base_points * booking.num_people * 0.8)  # 80% of per-person rarity score
+    
     booking.points_earned = points_earned
     current_user.points += points_earned
 
@@ -722,19 +727,37 @@ def api_search():
     
     destinations = destinations_query.limit(20).all()
     
-    return jsonify([{
-        'id': d.id,
-        'name': d.name,
-        'location': d.location,
-        'category': d.category,
-        'image_url': d.image_url,
-        'points_reward': d.points_reward,
-        'is_offbeat': d.is_offbeat
-    } for d in destinations])
+    # Calculate rarity scores for display
+    all_dests = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_dests)
+    
+    result = []
+    for d in destinations:
+        rarity = calculate_rarity_score(d, metrics['all_visits_count'], metrics['all_ratings'])
+        points = calculate_points_reward(d, rarity, base_points=100, max_points=500)
+        result.append({
+            'id': d.id,
+            'name': d.name,
+            'location': d.location,
+            'category': d.category,
+            'image_url': d.image_url,
+            'points_reward': points,  # Now showing dynamic rarity points
+            'rarity_score': round(rarity, 3),
+            'is_offbeat': d.is_offbeat
+        })
+    
+    return jsonify(result)
 
 @app.route('/api/destinations/<int:destination_id>')
 def api_destination(destination_id):
     destination = Destination.query.get_or_404(destination_id)
+    
+    # Calculate rarity score for display
+    all_dests = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_dests)
+    rarity = calculate_rarity_score(destination, metrics['all_visits_count'], metrics['all_ratings'])
+    points = calculate_points_reward(destination, rarity, base_points=100, max_points=500)
+    
     return jsonify({
         'id': destination.id,
         'name': destination.name,
@@ -744,7 +767,9 @@ def api_destination(destination_id):
         'longitude': destination.longitude,
         'category': destination.category,
         'image_url': destination.image_url,
-        'points_reward': destination.points_reward,
+        'points_reward': points,  # Now showing dynamic rarity points
+        'rarity_score': round(rarity, 3),
+        'rating_avg': destination.rating_avg,
         'is_offbeat': destination.is_offbeat
     })
 
@@ -876,6 +901,23 @@ def make_admin(user_id):
     
     flash(f'User {user.username} is now an admin!', 'success')
     return redirect(url_for('admin_dashboard'))
+
+@app.route('/admin/destinations/coords')
+@login_required
+def admin_dest_coords():
+    if not current_user.is_admin:
+        return "Access denied", 403
+    from models import Destination
+    destinations = Destination.query.all()
+    coords = [
+        {
+            'id': d.id,
+            'name': d.name,
+            'latitude': d.latitude,
+            'longitude': d.longitude
+        } for d in destinations
+    ]
+    return jsonify(coords)
 
 # Challenge Submission Routes
 @app.route('/challenge/<int:challenge_id>/submit', methods=['GET', 'POST'])
@@ -1031,9 +1073,10 @@ def init_sample_data():
     if User.query.filter_by(username='admin').first() is None:
         admin_user = User(
             username='admin',
-            email='admin@travelquest.com',
+            email='subbumanyam0407@gmail.com',
             password_hash=generate_password_hash('admin123', method='sha256'),
             is_admin=True,
+            is_verified=True,  # Allow admin login without email verification
             points=0,
             level=1
         )
@@ -1044,83 +1087,83 @@ def init_sample_data():
     if Destination.query.count() == 0:
         sample_destinations = [
             # ASIA - India
-            {'name': 'Spiti Valley', 'description': 'A cold desert mountain valley located high in the Himalayas. Experience pristine landscapes and ancient monasteries.', 'location': 'Himachal Pradesh, India', 'latitude': 32.2432, 'longitude': 78.0414, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?w=800', 'points_reward': 200, 'is_offbeat': True},
-            {'name': 'Hampi', 'description': 'Ancient village with magnificent ruins, temples, and boulder-strewn landscapes.', 'location': 'Karnataka, India', 'latitude': 15.3350, 'longitude': 76.4600, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1609920658906-8223bd289001?w=800', 'points_reward': 150, 'is_offbeat': True},
-            {'name': 'Ziro Valley', 'description': 'Picturesque valley known for rice fields and Apatani tribal culture.', 'location': 'Arunachal Pradesh, India', 'latitude': 27.5450, 'longitude': 93.8300, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 180, 'is_offbeat': True},
-            {'name': 'Gokarna', 'description': 'Serene beach town with pristine beaches and spiritual vibes.', 'location': 'Karnataka, India', 'latitude': 14.5426, 'longitude': 74.3190, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 120, 'is_offbeat': True},
-            {'name': 'Tawang', 'description': 'Beautiful monastery town nestled in the Eastern Himalayas.', 'location': 'Arunachal Pradesh, India', 'latitude': 27.5860, 'longitude': 91.8570, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1548013146-72479768bada?w=800', 'points_reward': 190, 'is_offbeat': True},
-            {'name': 'Khajjiar', 'description': 'Mini Switzerland of India with lush meadows and dense forests.', 'location': 'Himachal Pradesh, India', 'latitude': 32.5500, 'longitude': 76.0500, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 130, 'is_offbeat': True},
-            {'name': 'Taj Mahal', 'description': 'Iconic white marble mausoleum and symbol of eternal love.', 'location': 'Agra, India', 'latitude': 27.1751, 'longitude': 78.0421, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1564507592333-c60657eea523?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Jaipur', 'description': 'The Pink City with magnificent palaces and forts.', 'location': 'Rajasthan, India', 'latitude': 26.9124, 'longitude': 75.7873, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Kerala Backwaters', 'description': 'Serene network of lagoons and lakes with houseboat cruises.', 'location': 'Kerala, India', 'latitude': 9.2827, 'longitude': 76.2752, 'category': 'nature', 'image_url': '/static/uploads/destinations/kerala_backwaters.jpg', 'points_reward': 140, 'is_offbeat': False},
-            {'name': 'Manali', 'description': 'Mountain resort town surrounded by snow-capped peaks.', 'location': 'Himachal Pradesh, India', 'latitude': 32.2396, 'longitude': 77.1887, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Dr. Lankapalli Bullayya College of Engineering', 'description': 'College', 'location': 'Visakhapatnam, India', 'latitude': 17.6869, 'longitude': 83.2185, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?w=800', 'points_reward': 100, 'is_offbeat': False},
+            {'name': 'Spiti Valley', 'description': 'A cold desert mountain valley located high in the Himalayas. Experience pristine landscapes and ancient monasteries.', 'location': 'Himachal Pradesh, India', 'latitude': 32.2432, 'longitude': 78.0414, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?w=800', 'points_reward': 200, 'is_offbeat': True, 'rating_avg': 3.2},
+            {'name': 'Hampi', 'description': 'Ancient village with magnificent ruins, temples, and boulder-strewn landscapes.', 'location': 'Karnataka, India', 'latitude': 15.3350, 'longitude': 76.4600, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1609920658906-8223bd289001?w=800', 'points_reward': 150, 'is_offbeat': True, 'rating_avg': 3.8},
+            {'name': 'Ziro Valley', 'description': 'Picturesque valley known for rice fields and Apatani tribal culture.', 'location': 'Arunachal Pradesh, India', 'latitude': 27.5450, 'longitude': 93.8300, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 180, 'is_offbeat': True, 'rating_avg': 3.5},
+            {'name': 'Gokarna', 'description': 'Serene beach town with pristine beaches and spiritual vibes.', 'location': 'Karnataka, India', 'latitude': 14.5426, 'longitude': 74.3190, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 120, 'is_offbeat': True, 'rating_avg': 3.9},
+            {'name': 'Tawang', 'description': 'Beautiful monastery town nestled in the Eastern Himalayas.', 'location': 'Arunachal Pradesh, India', 'latitude': 27.5860, 'longitude': 91.8570, 'category': 'cultural', 'image_url': 'https://easternroutes.com/wp-content/uploads/2017/12/Sela_Pass_Gate-Tawang-Arunachal_Pradesh.jpg', 'points_reward': 190, 'is_offbeat': True, 'rating_avg': 3.3},
+            {'name': 'Khajjiar', 'description': 'Mini Switzerland of India with lush meadows and dense forests.', 'location': 'Himachal Pradesh, India', 'latitude': 32.5500, 'longitude': 76.0500, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 130, 'is_offbeat': True, 'rating_avg': 3.6},
+            {'name': 'Taj Mahal', 'description': 'Iconic white marble mausoleum and symbol of eternal love.', 'location': 'Agra, India', 'latitude': 27.1751, 'longitude': 78.0421, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1564507592333-c60657eea523?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.8},
+            {'name': 'Jaipur', 'description': 'The Pink City with magnificent palaces and forts.', 'location': 'Rajasthan, India', 'latitude': 26.9124, 'longitude': 75.7873, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.5},
+            {'name': 'Kerala Backwaters', 'description': 'Serene network of lagoons and lakes with houseboat cruises.', 'location': 'Kerala, India', 'latitude': 9.2827, 'longitude': 76.2752, 'category': 'nature', 'image_url': '/static/uploads/destinations/kerala_backwaters.jpg', 'points_reward': 140, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Manali', 'description': 'Mountain resort town surrounded by snow-capped peaks.', 'location': 'Himachal Pradesh, India', 'latitude': 32.2396, 'longitude': 77.1887, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.3},
+            {'name': 'Dr. Lankapalli Bullayya College of Engineering', 'description': 'College', 'location': 'Visakhapatnam, India', 'latitude': 17.731478, 'longitude': 83.31295740492523, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 3.0},
             
             # ASIA - Southeast
-            {'name': 'Bali', 'description': 'Tropical island paradise with temples, beaches, and rice terraces.', 'location': 'Indonesia', 'latitude': -8.6705, 'longitude': 115.2126, 'category': 'beach', 'image_url': '/static/uploads/destinations/bali.jpg', 'points_reward': 120, 'is_offbeat': False},
-            {'name': 'Angkor Wat', 'description': 'Largest religious monument in the world, ancient Khmer temple complex.', 'location': 'Cambodia', 'latitude': 13.3667, 'longitude': 103.8667, 'category': 'cultural', 'image_url': '/static/uploads/destinations/angkor_wat.jpg', 'points_reward': 150, 'is_offbeat': False},
-            {'name': 'Phuket', 'description': 'Thailand\'s largest island with stunning beaches and nightlife.', 'location': 'Thailand', 'latitude': 7.8804, 'longitude': 98.3923, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Hanoi', 'description': 'Vibrant capital with ancient temples and bustling street markets.', 'location': 'Vietnam', 'latitude': 21.0285, 'longitude': 105.8542, 'category': 'cultural', 'image_url': '/static/uploads/destinations/hanoi.jpg', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Ha Long Bay', 'description': 'UNESCO World Heritage site with limestone karsts and emerald waters.', 'location': 'Vietnam', 'latitude': 20.8054, 'longitude': 107.1839, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1511884642898-4c92249e20b6?w=800', 'points_reward': 140, 'is_offbeat': False},
-            {'name': 'Bangkok', 'description': 'Bustling metropolis with ornate temples and vibrant street food.', 'location': 'Thailand', 'latitude': 13.7563, 'longitude': 100.5018, 'category': 'cultural', 'image_url': '/static/uploads/destinations/bangkok.jpg', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Boracay', 'description': 'Stunning island with white sand beaches and water sports.', 'location': 'Philippines', 'latitude': 11.9673, 'longitude': 121.9247, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 120, 'is_offbeat': False},
+            {'name': 'Bali', 'description': 'Tropical island paradise with temples, beaches, and rice terraces.', 'location': 'Indonesia', 'latitude': -8.6705, 'longitude': 115.2126, 'category': 'beach', 'image_url': '/static/uploads/destinations/bali.jpg', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.6},
+            {'name': 'Angkor Wat', 'description': 'Largest religious monument in the world, ancient Khmer temple complex.', 'location': 'Cambodia', 'latitude': 13.3667, 'longitude': 103.8667, 'category': 'cultural', 'image_url': '/static/uploads/destinations/angkor_wat.jpg', 'points_reward': 150, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Phuket', 'description': 'Thailand\'s largest island with stunning beaches and nightlife.', 'location': 'Thailand', 'latitude': 7.8804, 'longitude': 98.3923, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.2},
+            {'name': 'Hanoi', 'description': 'Vibrant capital with ancient temples and bustling street markets.', 'location': 'Vietnam', 'latitude': 21.0285, 'longitude': 105.8542, 'category': 'cultural', 'image_url': '/static/uploads/destinations/hanoi.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.0},
+            {'name': 'Ha Long Bay', 'description': 'UNESCO World Heritage site with limestone karsts and emerald waters.', 'location': 'Vietnam', 'latitude': 20.8054, 'longitude': 107.1839, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1511884642898-4c92249e20b6?w=800', 'points_reward': 140, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Bangkok', 'description': 'Bustling metropolis with ornate temples and vibrant street food.', 'location': 'Thailand', 'latitude': 13.7563, 'longitude': 100.5018, 'category': 'cultural', 'image_url': '/static/uploads/destinations/bangkok.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.1},
+            {'name': 'Boracay', 'description': 'Stunning island with white sand beaches and water sports.', 'location': 'Philippines', 'latitude': 11.9673, 'longitude': 121.9247, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.5},
             
             # ASIA - East
-            {'name': 'Tokyo', 'description': 'Modern metropolis blending ancient temples with cutting-edge technology.', 'location': 'Japan', 'latitude': 35.6762, 'longitude': 139.6503, 'category': 'cultural', 'image_url': '/static/uploads/destinations/tokyo.jpg', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Kyoto', 'description': 'Ancient capital with thousands of temples and traditional gardens.', 'location': 'Japan', 'latitude': 35.0116, 'longitude': 135.7681, 'category': 'cultural', 'image_url': '/static/uploads/destinations/kyoto.jpg', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Great Wall of China', 'description': 'Iconic ancient wall stretching across northern China.', 'location': 'China', 'latitude': 40.4319, 'longitude': 116.5704, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1508804185872-d7badad00f7d?w=800', 'points_reward': 150, 'is_offbeat': False},
-            {'name': 'Beijing', 'description': 'Capital city with imperial palaces, temples, and museums.', 'location': 'China', 'latitude': 39.9042, 'longitude': 116.4074, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Seoul', 'description': 'Dynamic Korean capital with palaces, temples, and modern attractions.', 'location': 'South Korea', 'latitude': 37.5665, 'longitude': 126.9780, 'category': 'cultural', 'image_url': '/static/uploads/destinations/seoul.jpg', 'points_reward': 100, 'is_offbeat': False},
+            {'name': 'Tokyo', 'description': 'Modern metropolis blending ancient temples with cutting-edge technology.', 'location': 'Japan', 'latitude': 35.6762, 'longitude': 139.6503, 'category': 'cultural', 'image_url': '/static/uploads/destinations/tokyo.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.6},
+            {'name': 'Kyoto', 'description': 'Ancient capital with thousands of temples and traditional gardens.', 'location': 'Japan', 'latitude': 35.0116, 'longitude': 135.7681, 'category': 'cultural', 'image_url': '/static/uploads/destinations/kyoto.jpg', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Great Wall of China', 'description': 'Iconic ancient wall stretching across northern China.', 'location': 'China', 'latitude': 40.4319, 'longitude': 116.5704, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1508804185872-d7badad00f7d?w=800', 'points_reward': 150, 'is_offbeat': False, 'rating_avg': 4.8},
+            {'name': 'Beijing', 'description': 'Capital city with imperial palaces, temples, and museums.', 'location': 'China', 'latitude': 39.9042, 'longitude': 116.4074, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Seoul', 'description': 'Dynamic Korean capital with palaces, temples, and modern attractions.', 'location': 'South Korea', 'latitude': 37.5665, 'longitude': 126.9780, 'category': 'cultural', 'image_url': '/static/uploads/destinations/seoul.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.3},
             
             # EUROPE - Western
-            {'name': 'Paris', 'description': 'City of light with iconic landmarks like the Eiffel Tower.', 'location': 'France', 'latitude': 48.8566, 'longitude': 2.3522, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'London', 'description': 'Historic capital with Big Ben, Tower Bridge, and royal palaces.', 'location': 'United Kingdom', 'latitude': 51.5074, 'longitude': -0.1278, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Barcelona', 'description': 'Vibrant city with Gaudí\'s architecture and Mediterranean beaches.', 'location': 'Spain', 'latitude': 41.3851, 'longitude': 2.1734, 'category': 'cultural', 'image_url': '/static/uploads/destinations/barcelona.jpg', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Rome', 'description': 'Ancient capital with Colosseum, Vatican, and historic ruins.', 'location': 'Italy', 'latitude': 41.9028, 'longitude': 12.4964, 'category': 'cultural', 'image_url': '/static/uploads/destinations/rome.jpg', 'points_reward': 120, 'is_offbeat': False},
-            {'name': 'Venice', 'description': 'Romantic city built on water with canals and historic bridges.', 'location': 'Italy', 'latitude': 45.4408, 'longitude': 12.3155, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=800', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Amsterdam', 'description': 'Canal-lined city with museums, galleries, and cycling culture.', 'location': 'Netherlands', 'latitude': 52.3676, 'longitude': 4.9041, 'category': 'cultural', 'image_url': '/static/uploads/destinations/amsterdam.jpg', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Madeira', 'description': 'Cristiano Ronaldo\'s hometown with stunning cliffs, gardens, and tropical landscapes.', 'location': 'Madeira, Portugal', 'latitude': 32.7607, 'longitude': -16.9595, 'category': 'island', 'image_url': '/static/uploads/destinations/madeira.jpg', 'points_reward': 200, 'is_offbeat': True},
+            {'name': 'Paris', 'description': 'City of light with iconic landmarks like the Eiffel Tower.', 'location': 'France', 'latitude': 48.8566, 'longitude': 2.3522, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.5},
+            {'name': 'London', 'description': 'Historic capital with Big Ben, Tower Bridge, and royal palaces.', 'location': 'United Kingdom', 'latitude': 51.5074, 'longitude': -0.1278, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Barcelona', 'description': 'Vibrant city with Gaudí\'s architecture and Mediterranean beaches.', 'location': 'Spain', 'latitude': 41.3851, 'longitude': 2.1734, 'category': 'cultural', 'image_url': '/static/uploads/destinations/barcelona.jpg', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Rome', 'description': 'Ancient capital with Colosseum, Vatican, and historic ruins.', 'location': 'Italy', 'latitude': 41.9028, 'longitude': 12.4964, 'category': 'cultural', 'image_url': '/static/uploads/destinations/rome.jpg', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Venice', 'description': 'Romantic city built on water with canals and historic bridges.', 'location': 'Italy', 'latitude': 45.4408, 'longitude': 12.3155, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=800', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.6},
+            {'name': 'Amsterdam', 'description': 'Canal-lined city with museums, galleries, and cycling culture.', 'location': 'Netherlands', 'latitude': 52.3676, 'longitude': 4.9041, 'category': 'cultural', 'image_url': '/static/uploads/destinations/amsterdam.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.3},
+            {'name': 'Madeira', 'description': 'Cristiano Ronaldo\'s hometown with stunning cliffs, gardens, and tropical landscapes.', 'location': 'Madeira, Portugal', 'latitude': 32.7607, 'longitude': -16.9595, 'category': 'island', 'image_url': 'https://www.google.com/url?sa=t&source=web&rct=j&url=https%3A%2F%2Fwww.travelandleisure.com%2Fmadeira-portugal-is-europes-leading-island-destination-for-2024-8739098&ved=0CBUQjRxqFwoTCPD4p7L8zpEDFQAAAAAdAAAAABAI&opi=89978449', 'points_reward': 200, 'is_offbeat': True, 'rating_avg': 4.2},
             
             # EUROPE - Central & Eastern
-            {'name': 'Prague', 'description': 'Medieval city with Charles Bridge and Prague Castle.', 'location': 'Czech Republic', 'latitude': 50.0755, 'longitude': 14.4378, 'category': 'cultural', 'image_url': '/static/uploads/destinations/prague.jpg', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Budapest', 'description': 'Thermal baths, Danube views, and historic architecture.', 'location': 'Hungary', 'latitude': 47.4979, 'longitude': 19.0402, 'category': 'cultural', 'image_url': '/static/uploads/destinations/budapest.jpg', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Krakow', 'description': 'Historic city with medieval architecture and Jewish heritage.', 'location': 'Poland', 'latitude': 50.0647, 'longitude': 19.9450, 'category': 'cultural', 'image_url': '/static/uploads/destinations/krakow.jpg', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Vienna', 'description': 'Imperial capital with palaces, museums, and classical music.', 'location': 'Austria', 'latitude': 48.2082, 'longitude': 16.3738, 'category': 'cultural', 'image_url': '/static/uploads/destinations/vienna.jpg', 'points_reward': 110, 'is_offbeat': False},
+            {'name': 'Prague', 'description': 'Medieval city with Charles Bridge and Prague Castle.', 'location': 'Czech Republic', 'latitude': 50.0755, 'longitude': 14.4378, 'category': 'cultural', 'image_url': '/static/uploads/destinations/prague.jpg', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.5},
+            {'name': 'Budapest', 'description': 'Thermal baths, Danube views, and historic architecture.', 'location': 'Hungary', 'latitude': 47.4979, 'longitude': 19.0402, 'category': 'cultural', 'image_url': '/static/uploads/destinations/budapest.jpg', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Krakow', 'description': 'Historic city with medieval architecture and Jewish heritage.', 'location': 'Poland', 'latitude': 50.0647, 'longitude': 19.9450, 'category': 'cultural', 'image_url': '/static/uploads/destinations/krakow.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.3},
+            {'name': 'Vienna', 'description': 'Imperial capital with palaces, museums, and classical music.', 'location': 'Austria', 'latitude': 48.2082, 'longitude': 16.3738, 'category': 'cultural', 'image_url': '/static/uploads/destinations/vienna.jpg', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.4},
             
             # EUROPE - Northern
-            {'name': 'Stockholm', 'description': 'Nordic capital built on 14 islands with modern and historic charm.', 'location': 'Sweden', 'latitude': 59.3293, 'longitude': 18.0686, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Copenhagen', 'description': 'Danish capital with colorful buildings and hygge lifestyle.', 'location': 'Denmark', 'latitude': 55.6761, 'longitude': 12.5683, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1552321554-5fefe8c9ef14?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Reykjavik', 'description': 'Colorful capital with geysers, waterfalls, and Northern Lights.', 'location': 'Iceland', 'latitude': 64.1466, 'longitude': -21.9426, 'category': 'nature', 'image_url': '/static/uploads/destinations/reykjavik.jpg', 'points_reward': 140, 'is_offbeat': False},
+            {'name': 'Stockholm', 'description': 'Nordic capital built on 14 islands with modern and historic charm.', 'location': 'Sweden', 'latitude': 59.3293, 'longitude': 18.0686, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.2},
+            {'name': 'Copenhagen', 'description': 'Danish capital with colorful buildings and hygge lifestyle.', 'location': 'Denmark', 'latitude': 55.6761, 'longitude': 12.5683, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1552321554-5fefe8c9ef14?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.1},
+            {'name': 'Reykjavik', 'description': 'Colorful capital with geysers, waterfalls, and Northern Lights.', 'location': 'Iceland', 'latitude': 64.1466, 'longitude': -21.9426, 'category': 'nature', 'image_url': '/static/uploads/destinations/reykjavik.jpg', 'points_reward': 140, 'is_offbeat': False, 'rating_avg': 4.6},
             
             # EUROPE - Southern
-            {'name': 'Athens', 'description': 'Ancient capital with Acropolis and classical ruins.', 'location': 'Greece', 'latitude': 37.9838, 'longitude': 23.7275, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1483389127117-b6a2102724ae?w=800', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Santorini', 'description': 'Stunning Greek island with white buildings and blue domes.', 'location': 'Greece', 'latitude': 36.3932, 'longitude': 25.4615, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=800', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Lisbon', 'description': 'Hilly capital with historic tiles, pastéis de nata, and riverside views.', 'location': 'Portugal', 'latitude': 38.7223, 'longitude': -9.1393, 'category': 'cultural', 'image_url': '/static/uploads/destinations/lisbon.jpg', 'points_reward': 100, 'is_offbeat': False},
+            {'name': 'Athens', 'description': 'Ancient capital with Acropolis and classical ruins.', 'location': 'Greece', 'latitude': 37.9838, 'longitude': 23.7275, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1483389127117-b6a2102724ae?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.1},
+            {'name': 'Santorini', 'description': 'Stunning Greek island with white buildings and blue domes.', 'location': 'Greece', 'latitude': 36.3932, 'longitude': 25.4615, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=800', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.6},
+            {'name': 'Lisbon', 'description': 'Hilly capital with historic tiles, pastéis de nata, and riverside views.', 'location': 'Portugal', 'latitude': 38.7223, 'longitude': -9.1393, 'category': 'cultural', 'image_url': '/static/uploads/destinations/lisbon.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.2},
             
             # AMERICAS - North
-            {'name': 'New York City', 'description': 'The city that never sleeps with iconic skyline and diverse culture.', 'location': 'USA', 'latitude': 40.7128, 'longitude': -74.0060, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Grand Canyon', 'description': 'Massive canyon carved by the Colorado River with stunning views.', 'location': 'Arizona, USA', 'latitude': 36.1069, 'longitude': -112.1129, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1474044159687-1ee9f3a51722?w=800', 'points_reward': 140, 'is_offbeat': False},
-            {'name': 'Niagara Falls', 'description': 'Powerful waterfalls on the border between USA and Canada.', 'location': 'Canada', 'latitude': 43.0896, 'longitude': -79.0849, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Los Angeles', 'description': 'City of angels with beaches, Hollywood, and entertainment.', 'location': 'USA', 'latitude': 34.0522, 'longitude': -118.2437, 'category': 'cultural', 'image_url': '/static/uploads/destinations/los_angeles.jpg', 'points_reward': 100, 'is_offbeat': False},
+            {'name': 'New York City', 'description': 'The city that never sleeps with iconic skyline and diverse culture.', 'location': 'USA', 'latitude': 40.7128, 'longitude': -74.0060, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.3},
+            {'name': 'Grand Canyon', 'description': 'Massive canyon carved by the Colorado River with stunning views.', 'location': 'Arizona, USA', 'latitude': 36.1069, 'longitude': -112.1129, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1474044159687-1ee9f3a51722?w=800', 'points_reward': 140, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Niagara Falls', 'description': 'Powerful waterfalls on the border between USA and Canada.', 'location': 'Canada', 'latitude': 43.0896, 'longitude': -79.0849, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.5},
+            {'name': 'Los Angeles', 'description': 'City of angels with beaches, Hollywood, and entertainment.', 'location': 'USA', 'latitude': 34.0522, 'longitude': -118.2437, 'category': 'cultural', 'image_url': '/static/uploads/destinations/los_angeles.jpg', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.0},
             
             # AMERICAS - Central & South
-            {'name': 'Machu Picchu', 'description': 'Ancient Incan citadel set high in the Andes Mountains.', 'location': 'Peru', 'latitude': -13.1631, 'longitude': -72.5450, 'category': 'cultural', 'image_url': '/static/uploads/destinations/machu_picchu.jpg', 'points_reward': 150, 'is_offbeat': False},
-            {'name': 'Rio de Janeiro', 'description': 'Vibrant city with Christ the Redeemer statue and Copacabana Beach.', 'location': 'Brazil', 'latitude': -22.9068, 'longitude': -43.1729, 'category': 'beach', 'image_url': '/static/uploads/destinations/rio_de_janeiro.jpg', 'points_reward': 120, 'is_offbeat': False},
-            {'name': 'Cancun', 'description': 'Caribbean resort destination with beaches and Mayan ruins.', 'location': 'Mexico', 'latitude': 21.1619, 'longitude': -86.8515, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 110, 'is_offbeat': False},
-            {'name': 'Mexico City', 'description': 'Historic capital with ancient temples and colonial architecture.', 'location': 'Mexico', 'latitude': 19.4326, 'longitude': -99.1332, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?w=800', 'points_reward': 100, 'is_offbeat': False},
-            {'name': 'Cartagena', 'description': 'Colorful colonial city with Caribbean charm and historic walls.', 'location': 'Colombia', 'latitude': 10.3910, 'longitude': -75.5140, 'category': 'cultural', 'image_url': '/static/uploads/destinations/cartagena.jpg', 'points_reward': 110, 'is_offbeat': True},
+            {'name': 'Machu Picchu', 'description': 'Ancient Incan citadel set high in the Andes Mountains.', 'location': 'Peru', 'latitude': -13.1631, 'longitude': -72.5450, 'category': 'cultural', 'image_url': '/static/uploads/destinations/machu_picchu.jpg', 'points_reward': 150, 'is_offbeat': False, 'rating_avg': 4.8},
+            {'name': 'Rio de Janeiro', 'description': 'Vibrant city with Christ the Redeemer statue and Copacabana Beach.', 'location': 'Brazil', 'latitude': -22.9068, 'longitude': -43.1729, 'category': 'beach', 'image_url': '/static/uploads/destinations/rio_de_janeiro.jpg', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.2},
+            {'name': 'Cancun', 'description': 'Caribbean resort destination with beaches and Mayan ruins.', 'location': 'Mexico', 'latitude': 21.1619, 'longitude': -86.8515, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 3.9},
+            {'name': 'Mexico City', 'description': 'Historic capital with ancient temples and colonial architecture.', 'location': 'Mexico', 'latitude': 19.4326, 'longitude': -99.1332, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?w=800', 'points_reward': 100, 'is_offbeat': False, 'rating_avg': 4.1},
+            {'name': 'Cartagena', 'description': 'Colorful colonial city with Caribbean charm and historic walls.', 'location': 'Colombia', 'latitude': 10.3910, 'longitude': -75.5140, 'category': 'cultural', 'image_url': '/static/uploads/destinations/cartagena.jpg', 'points_reward': 110, 'is_offbeat': True, 'rating_avg': 4.3},
             
             # AFRICA
-            {'name': 'Cairo', 'description': 'Ancient capital with pyramids, sphinx, and Egyptian museums.', 'location': 'Egypt', 'latitude': 30.0444, 'longitude': 31.2357, 'category': 'cultural', 'image_url': '/static/uploads/destinations/cairo.jpg', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'Serengeti', 'description': 'Vast wildlife reserve known for the great migration.', 'location': 'Tanzania', 'latitude': -2.3333, 'longitude': 34.8888, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?w=800', 'points_reward': 150, 'is_offbeat': False},
-            {'name': 'Cape Town', 'description': 'Coastal city with Table Mountain and stunning beaches.', 'location': 'South Africa', 'latitude': -33.9249, 'longitude': 18.4241, 'category': 'beach', 'image_url': '/static/uploads/destinations/cape_town.jpg', 'points_reward': 120, 'is_offbeat': False},
-            {'name': 'Marrakech', 'description': 'Moroccan city with medinas, palaces, and desert nearby.', 'location': 'Morocco', 'latitude': 31.6295, 'longitude': -8.0088, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800', 'points_reward': 110, 'is_offbeat': False},
+            {'name': 'Cairo', 'description': 'Ancient capital with pyramids, sphinx, and Egyptian museums.', 'location': 'Egypt', 'latitude': 30.0444, 'longitude': 31.2357, 'category': 'cultural', 'image_url': '/static/uploads/destinations/cairo.jpg', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 3.9},
+            {'name': 'Serengeti', 'description': 'Vast wildlife reserve known for the great migration.', 'location': 'Tanzania', 'latitude': -2.3333, 'longitude': 34.8888, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?w=800', 'points_reward': 150, 'is_offbeat': False, 'rating_avg': 4.7},
+            {'name': 'Cape Town', 'description': 'Coastal city with Table Mountain and stunning beaches.', 'location': 'South Africa', 'latitude': -33.9249, 'longitude': 18.4241, 'category': 'beach', 'image_url': '/static/uploads/destinations/cape_town.jpg', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.5},
+            {'name': 'Marrakech', 'description': 'Moroccan city with medinas, palaces, and desert nearby.', 'location': 'Morocco', 'latitude': 31.6295, 'longitude': -8.0088, 'category': 'cultural', 'image_url': 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800', 'points_reward': 110, 'is_offbeat': False, 'rating_avg': 4.2},
             
             # OCEANIA
-            {'name': 'Sydney', 'description': 'Iconic Australian city with Opera House and Bondi Beach.', 'location': 'Australia', 'latitude': -33.8688, 'longitude': 151.2093, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 120, 'is_offbeat': False},
-            {'name': 'Great Barrier Reef', 'description': 'World\'s largest coral reef system with incredible marine life.', 'location': 'Australia', 'latitude': -16.2859, 'longitude': 145.7781, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 150, 'is_offbeat': False},
-            {'name': 'Fiji', 'description': 'Tropical island paradise with pristine beaches and coral reefs.', 'location': 'Fiji', 'latitude': -17.7134, 'longitude': 178.0650, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 130, 'is_offbeat': False},
-            {'name': 'New Zealand', 'description': 'Land of adventure with mountains, fjords, and adventure sports.', 'location': 'New Zealand', 'latitude': -41.2865, 'longitude': 174.8860, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=800', 'points_reward': 140, 'is_offbeat': False},
+            {'name': 'Sydney', 'description': 'Iconic Australian city with Opera House and Bondi Beach.', 'location': 'Australia', 'latitude': -33.8688, 'longitude': 151.2093, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', 'points_reward': 120, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'Great Barrier Reef', 'description': 'World\'s largest coral reef system with incredible marine life.', 'location': 'Australia', 'latitude': -16.2859, 'longitude': 145.7781, 'category': 'nature', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 150, 'is_offbeat': False, 'rating_avg': 4.8},
+            {'name': 'Fiji', 'description': 'Tropical island paradise with pristine beaches and coral reefs.', 'location': 'Fiji', 'latitude': -17.7134, 'longitude': 178.0650, 'category': 'beach', 'image_url': 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800', 'points_reward': 130, 'is_offbeat': False, 'rating_avg': 4.4},
+            {'name': 'New Zealand', 'description': 'Land of adventure with mountains, fjords, and adventure sports.', 'location': 'New Zealand', 'latitude': -41.2865, 'longitude': 174.8860, 'category': 'adventure', 'image_url': 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=800', 'points_reward': 140, 'is_offbeat': False, 'rating_avg': 4.7},
         ]
         
         for dest_data in sample_destinations:
@@ -1159,4 +1202,7 @@ if __name__ == '__main__':
     with app.app_context():
         db.create_all()
         init_sample_data()
-    app.run(debug=True, port=5003)
+    import os
+    port = int(os.environ.get('FLASK_PORT', 5003))
+    debug_flag = bool(int(os.environ.get('FLASK_DEBUG', '1')))
+    app.run(debug=debug_flag, port=port)

@@ -1,4 +1,4 @@
-# Gamified Tourism - Setup Guide
+# GlobeTrotter - Setup Guide
 
 ## Features Fixed
 

@@ -4,7 +4,7 @@
 
 **Username:** `admin`  
 **Password:** `admin123`  
-**Email:** `admin@travelquest.com`
+**Email:** `subbumanyam0407@gmail.com`
 
 ⚠️ **Change these credentials in production!**
 
