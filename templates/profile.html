@@ -39,6 +39,10 @@
                         <div class="text-2xl font-bold">{{ visits|length }}</div>
                     </div>
                     <div class="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-lg">
+                        <div class="text-sm text-indigo-100">Challenges</div>
+                        <div class="text-2xl font-bold">{{ completed_challenges|length }}</div>
+                    </div>
+                    <div class="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-lg">
                         <div class="text-sm text-indigo-100">Achievements</div>
                         <div class="text-2xl font-bold">{{ achievements|length }}</div>
                     </div>
@@ -87,6 +91,201 @@
                 <div class="text-center py-12">
                     <i class="fas fa-map-marked-alt text-6xl text-gray-300 mb-4"></i>
                     <p class="text-gray-500 mb-4">You haven't visited any destinations yet</p>
+                    <a href="{{ url_for('explore') }}" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition inline-block">
+                        Start Exploring
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- My Bookings -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-2xl font-bold text-gray-900 mb-6">
+                    <i class="fas fa-ticket-alt text-purple-600 mr-2"></i>My Bookings
+                </h2>
+                {% if bookings %}
+                <div class="space-y-4">
+                    {% for booking in bookings %}
+                    <div class="border border-gray-200 rounded-lg p-4 hover:border-purple-300 transition">
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="flex-1">
+                                <h3 class="text-lg font-bold text-gray-900 mb-1">{{ booking.destination.name }}</h3>
+                                <p class="text-gray-600 text-sm mb-2">
+                                    <i class="fas fa-map-marker-alt mr-1"></i>{{ booking.destination.location }}
+                                </p>
+                                <p class="text-gray-700 text-sm font-medium mb-1">
+                                    <i class="fas fa-calendar-day mr-1"></i>Travel Date: {{ booking.travel_date.strftime('%B %d, %Y') }}
+                                </p>
+                                <p class="text-gray-600 text-sm">
+                                    <i class="fas fa-clock mr-1"></i>Booked: {{ booking.booking_date.strftime('%B %d, %Y') }}
+                                </p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-gray-500 mb-2">Ref: <span class="font-mono">{{ booking.booking_reference }}</span></p>
+                                {% if booking.payment_status == 'success' %}
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 mb-1">
+                                    <i class="fas fa-check-circle mr-1"></i>Paid
+                                </span>
+                                {% elif booking.payment_status == 'pending' %}
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 mb-1">
+                                    <i class="fas fa-clock mr-1"></i>Pending
+                                </span>
+                                {% elif booking.payment_status == 'failed' %}
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 mb-1">
+                                    <i class="fas fa-times-circle mr-1"></i>Failed
+                                </span>
+                                {% else %}
+                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 mb-1">
+                                    <i class="fas fa-info-circle mr-1"></i>{{ booking.payment_status|title }}
+                                </span>
+                                {% endif %}
+                                <p class="text-lg font-bold text-purple-600 mt-1">₹{{ booking.total_amount|round(2) }}</p>
+                            </div>
+                        </div>
+                        
+                        <!-- Transport Details -->
+                        {% if booking.transport_details %}
+                        {% set transport = booking.transport_info() %}
+                        <div class="border-t border-gray-200 pt-3 mt-3">
+                            <div class="flex items-center text-sm">
+                                <div class="flex items-center flex-1">
+                                    {% if booking.transport_type == 'flight' %}
+                                    <span class="text-blue-600 mr-2">✈️</span>
+                                    <span class="font-medium">{{ transport.get('airline', 'Flight') }}</span>
+                                    <span class="mx-2 text-gray-400">•</span>
+                                    <span class="text-gray-600">{{ transport.get('flightNumber', 'N/A') }}</span>
+                                    {% elif booking.transport_type == 'train' %}
+                                    <span class="text-green-600 mr-2">🚆</span>
+                                    <span class="font-medium">{{ transport.get('name', 'Train') }}</span>
+                                    <span class="mx-2 text-gray-400">•</span>
+                                    <span class="text-gray-600">{{ transport.get('trainNumber', 'N/A') }}</span>
+                                    {% else %}
+                                    <span class="text-yellow-600 mr-2">🚌</span>
+                                    <span class="font-medium">{{ transport.get('operator', 'Bus') }}</span>
+                                    <span class="mx-2 text-gray-400">•</span>
+                                    <span class="text-gray-600">{{ transport.get('busNumber', 'N/A') }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-gray-600">
+                                    <i class="fas fa-users mr-1"></i>{{ booking.num_people }} {{ 'person' if booking.num_people == 1 else 'people' }}
+                                </div>
+                            </div>
+                            
+                            {% if transport.get('departure') and transport.get('arrival') %}
+                            <div class="flex items-center justify-between mt-2 text-sm text-gray-600">
+                                <div>
+                                    <i class="fas fa-clock mr-1"></i>{{ transport.departure.get('time', 'N/A') }}
+                                    <span class="text-xs ml-1">{{ transport.departure.get('location', '') }}</span>
+                                </div>
+                                <div class="text-xs text-gray-400">
+                                    {% if transport.get('duration') %}
+                                    {{ transport.duration }}
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <i class="fas fa-clock mr-1"></i>{{ transport.arrival.get('time', 'N/A') }}
+                                    <span class="text-xs ml-1">{{ transport.arrival.get('location', '') }}</span>
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% endif %}
+                        
+                        <!-- Payment Breakdown -->
+                        <div class="border-t border-gray-200 pt-3 mt-3">
+                            <div class="grid grid-cols-2 gap-2 text-sm">
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">Base Price:</span>
+                                    <span class="text-gray-900">₹{{ booking.base_amount|round(2) }}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">Transport:</span>
+                                    <span class="text-gray-900">₹{{ booking.transport_amount|round(2) }}</span>
+                                </div>
+                                {% if booking.discount_applied > 0 %}
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">Discount:</span>
+                                    <span class="text-green-600">-₹{{ booking.discount_applied|round(2) }}</span>
+                                </div>
+                                {% endif %}
+                                {% if booking.points_earned > 0 %}
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600">Points Earned:</span>
+                                    <span class="text-purple-600 font-medium">+{{ booking.points_earned }} pts</span>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <!-- Action Button -->
+                        {% if booking.payment_status == 'success' %}
+                        <div class="mt-4">
+                            <a href="{{ url_for('booking_confirmation', booking_id=booking.id) }}" class="inline-flex items-center px-4 py-2 border border-purple-600 text-sm font-medium rounded-md text-purple-600 bg-white hover:bg-purple-50 transition">
+                                <i class="fas fa-receipt mr-2"></i>View Receipt
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-12">
+                    <i class="fas fa-ticket-alt text-6xl text-gray-300 mb-4"></i>
+                    <p class="text-gray-500 mb-4">You haven't made any bookings yet</p>
+                    <a href="{{ url_for('explore') }}" class="bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition inline-block">
+                        Book Your First Trip
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Challenges Completed -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-2xl font-bold text-gray-900 mb-6">
+                    <i class="fas fa-tasks text-indigo-600 mr-2"></i>Challenges Completed
+                </h2>
+                {% if completed_challenges %}
+                <div class="space-y-4">
+                    {% for submission in completed_challenges %}
+                    <div class="border border-green-200 bg-green-50 rounded-lg p-4 hover:border-green-300 transition">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1">
+                                <h3 class="text-lg font-bold text-gray-900 mb-1">{{ submission.challenge.title }}</h3>
+                                <p class="text-gray-600 text-sm mb-2">
+                                    <i class="fas fa-map-marker-alt mr-1"></i>{{ submission.destination.name }}, {{ submission.destination.location }}
+                                </p>
+                                <p class="text-gray-500 text-sm">
+                                    <i class="fas fa-calendar mr-1"></i>Completed: {{ submission.verified_at.strftime('%B %d, %Y') if submission.verified_at else submission.submitted_at.strftime('%B %d, %Y') }}
+                                </p>
+                                {% if submission.ai_confidence_score %}
+                                <p class="text-gray-500 text-xs mt-1">
+                                    <i class="fas fa-robot mr-1"></i>AI Confidence: {{ submission.ai_confidence_score|round(1) }}%
+                                </p>
+                                {% endif %}
+                            </div>
+                            <div class="text-right">
+                                <div class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-bold mb-2">
+                                    +{{ submission.points_awarded }} pts
+                                </div>
+                                <span class="text-green-600 text-sm block">
+                                    <i class="fas fa-check-circle mr-1"></i>Verified
+                                </span>
+                            </div>
+                        </div>
+                        {% if submission.image_filename %}
+                        <div class="mt-3">
+                            <a href="{{ url_for('uploaded_file', filename=submission.image_filename) }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-sm">
+                                <i class="fas fa-image mr-1"></i>View Submission
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-12">
+                    <i class="fas fa-tasks text-6xl text-gray-300 mb-4"></i>
+                    <p class="text-gray-500 mb-4">You haven't completed any challenges yet</p>
                     <a href="{{ url_for('explore') }}" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition inline-block">
                         Start Exploring
                     </a>
@@ -167,6 +366,12 @@
                             <i class="fas fa-map-pin text-green-600 mr-2"></i>Places Visited
                         </span>
                         <span class="font-semibold text-gray-900">{{ visits|length }}</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-600">
+                            <i class="fas fa-tasks text-indigo-600 mr-2"></i>Challenges Completed
+                        </span>
+                        <span class="font-semibold text-gray-900">{{ completed_challenges|length }}</span>
                     </div>
                     <div class="flex justify-between items-center">
                         <span class="text-gray-600">

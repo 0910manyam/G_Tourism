@@ -2,6 +2,7 @@ from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import UserMixin
 from extensions import db
+import json
 
 class User(UserMixin, db.Model):
     __tablename__ = 'user'
@@ -139,7 +140,11 @@ class Booking(db.Model):
     def __init__(self, **kwargs):
         super(Booking, self).__init__(**kwargs)
         if not self.booking_reference:
-            self.booking_reference = f'GT{datetime.utcnow().strftime("%Y%m%d")}{self.id or 0}'
+            # Generate unique reference using timestamp microseconds
+            import random
+            timestamp = datetime.utcnow()
+            unique_part = f'{timestamp.strftime("%H%M%S")}{random.randint(100, 999)}'
+            self.booking_reference = f'GT{timestamp.strftime("%Y%m%d")}{unique_part}'
     
     def calculate_total(self):
         self.total_amount = (self.base_amount + self.transport_amount + self.tax_amount) - self.discount_applied

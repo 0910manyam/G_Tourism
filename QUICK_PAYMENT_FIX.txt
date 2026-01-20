@@ -1,0 +1,77 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║                    🚨 PAYMENT ERROR - QUICK FIX 🚨                         ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+ERROR YOU SAW:
+"International cards are not supported. Please contact our support team"
+
+WHY IT HAPPENED:
+1. Card 4111 1111 1111 1111 is flagged as international
+2. Expiry 12/25 is EXPIRED (we're in 2026!)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ SOLUTION - USE THIS CARD INSTEAD:
+
+    ┌──────────────────────────────────────────────┐
+    │                                              │
+    │  Card Number:  5267 3181 8797 5449         │
+    │  CVV:          123                          │
+    │  Expiry:       12/28  ✅ VALID             │
+    │  Name:         Test User                    │
+    │                                              │
+    │  Type: Mastercard Domestic (India)          │
+    │                                              │
+    └──────────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🎯 STEPS TO COMPLETE PAYMENT:
+
+1. Click "Retry payment" button on the error page
+
+2. Click "Pay Now" button
+
+3. In Razorpay popup, enter:
+   Card:   5267 3181 8797 5449
+   CVV:    123
+   Expiry: 12/28
+   Name:   Test User
+
+4. Click "Pay"
+
+5. If OTP is asked, enter: 123456
+
+6. Done! ✅ Payment will succeed
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+💡 ALTERNATIVE: USE UPI (EASIER!)
+
+Instead of card, in Razorpay popup:
+
+1. Click "UPI" tab
+2. Enter UPI ID: success@razorpay
+3. Click "Pay"
+4. Done! ✅
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📌 REMEMBER FOR FUTURE TESTS:
+
+CORRECT TEST CARDS (2026):
+✅ 5267 3181 8797 5449  (Mastercard Domestic) - Exp: 12/28
+✅ 4012 0010 3714 1112  (Visa Domestic)       - Exp: 12/28
+✅ 6521 5985 4923 6589  (RuPay)               - Exp: 12/28
+
+WRONG TEST CARDS:
+❌ 4111 1111 1111 1111  (International - may be blocked)
+❌ Any card with 12/25   (EXPIRED!)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Status: ✅ Fixed
+Date: January 8, 2026
+Next: Retry payment with card 5267 3181 8797 5449

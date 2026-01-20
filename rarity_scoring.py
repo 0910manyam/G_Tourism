@@ -58,11 +58,8 @@ def calculate_rarity_score(destination, all_visits_count, all_ratings, user_dist
     # Get destination metrics
     visits_count = len(destination.visits) if destination.visits else 0
     
-    # Calculate average rating (default 3.5 if no visits)
-    if destination.bookings and len(destination.bookings) > 0:
-        rating_avg = sum(b.user_rating for b in destination.bookings if b.user_rating) / len([b for b in destination.bookings if b.user_rating])
-    else:
-        rating_avg = 3.5
+    # Use destination's rating_avg field
+    rating_avg = destination.rating_avg if destination.rating_avg else 3.5
     
     # Get min/max for normalization
     min_visits = min(all_visits_count) if all_visits_count else 0
@@ -142,17 +139,11 @@ def get_all_destinations_metrics(destinations):
     
     all_visits_count = [len(d.visits) if d.visits else 0 for d in destinations]
     
+    # Use destination's rating_avg field instead of booking ratings
     all_ratings = []
     for d in destinations:
-        if d.bookings and len(d.bookings) > 0:
-            ratings = [b.user_rating for b in d.bookings if b.user_rating]
-            if ratings:
-                avg_rating = sum(ratings) / len(ratings)
-                all_ratings.append(avg_rating)
-            else:
-                all_ratings.append(3.5)
-        else:
-            all_ratings.append(3.5)
+        rating = d.rating_avg if d.rating_avg else 3.5
+        all_ratings.append(rating)
     
     return {
         'all_visits_count': all_visits_count,

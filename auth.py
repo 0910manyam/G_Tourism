@@ -10,6 +10,7 @@ from models import User, db
 from forms import LoginForm, RegistrationForm
 from auth_utils import generate_otp, send_otp_email
 from email_validator import validate_email, EmailNotValidError
+from extensions import mail as extensions_mail
 import os
 
 auth_bp = Blueprint('auth', __name__)
@@ -219,14 +220,142 @@ def resend_otp():
 @login_required
 def logout():
     logout_user()
-    return redirect(url_for('main.index'))
+    flash('You have been logged out successfully.', 'info')
+    return redirect(url_for('index'))
+
+@auth_bp.route('/forgot_password', methods=['GET', 'POST'])
+def forgot_password():
+    """Handle forgot password requests"""
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+        
+        # Check if email exists
+        user = User.query.filter_by(email=email).first()
+        if not user:
+            flash('No account found with that email address.', 'error')
+            return render_template('forgot_password.html', form={'email': email})
+        
+        # Generate reset token
+        from auth_utils import generate_token
+        reset_token = generate_token(user.id, is_admin=False)
+        
+        # Send reset email
+        from auth_utils import send_otp_email
+        # Reusing OTP email function for password reset
+        otp = generate_otp()
+        print(f"DEBUG: Generated OTP: '{otp}' (type: {type(otp)})")
+        session['reset_otp'] = otp
+        session['reset_email'] = email
+        session['reset_otp_time'] = datetime.utcnow().isoformat()
+        print(f"DEBUG: Stored in session - OTP: '{session['reset_otp']}'")
+        
+        email_sent = send_otp_email(email, otp, context='password_reset')
+        if email_sent:
+            flash('Password reset instructions sent to your email.', 'info')
+            return redirect(url_for('auth.otp_verify_reset'))
+        else:
+            flash('Error sending reset email. Please try again.', 'error')
+            return render_template('forgot_password.html', form={'email': email})
+    
+    return render_template('forgot_password.html')
+
+@auth_bp.route('/otp_verify_reset', methods=['GET', 'POST'])
+def otp_verify_reset():
+    """Verify OTP for password reset"""
+    print(f"DEBUG: Session state: {dict(session)}")
+    if request.method == 'POST':
+        otp = request.form.get('otp_code', '').strip()
+        stored_otp = session.get('reset_otp')
+        stored_time = session.get('reset_otp_time')
+        
+        print(f"DEBUG: User entered OTP: '{otp}' (type: {type(otp)})")
+        print(f"DEBUG: User entered OTP repr: {repr(otp)}")
+        print(f"DEBUG: User entered OTP length: {len(otp)}")
+        print(f"DEBUG: Stored OTP: '{stored_otp}' (type: {type(stored_otp)})")
+        print(f"DEBUG: Stored OTP repr: {repr(stored_otp)}")
+        print(f"DEBUG: Stored OTP length: {len(stored_otp)}")
+        print(f"DEBUG: Comparison result: {str(otp).strip() == str(stored_otp).strip()}")
+        
+        # Try different comparison methods
+        print(f"DEBUG: Direct comparison: {otp == stored_otp}")
+        print(f"DEBUG: Stripped comparison: {otp.strip() == stored_otp.strip()}")
+        print(f"DEBUG: Repr comparison: {repr(otp) == repr(stored_otp)}")
+        
+        if not stored_otp or not stored_time:
+            flash('Invalid or expired reset session.', 'error')
+            return redirect(url_for('auth.forgot_password'))
+
+        from datetime import datetime, timedelta
+
+        # Convert stored time back to datetime
+        try:
+            stored_time_dt = datetime.fromisoformat(stored_time)
+        except Exception:
+            flash('Invalid session time. Please request OTP again.', 'error')
+            return redirect(url_for('auth.forgot_password'))
+
+        # Check OTP expiry (10 minutes)
+        if datetime.utcnow() - stored_time_dt > timedelta(minutes=10):
+            flash('OTP has expired. Please request a new one.', 'error')
+            return redirect(url_for('auth.forgot_password'))
+
+        # Debug logging
+        print(f"DEBUG: User entered OTP: '{otp}' (type: {type(otp)})")
+        print(f"DEBUG: Stored OTP: '{stored_otp}' (type: {type(stored_otp)})")
+        print(f"DEBUG: Comparison result: {str(otp).strip() == str(stored_otp).strip()}")
+        
+        # Ensure both OTPs are compared as strings
+        if str(otp).strip() == str(stored_otp).strip():
+            reset_email = session.get('reset_email')
+
+            # Clear only OTP and time, but keep email for password reset
+            session.pop('reset_otp', None)
+            session.pop('reset_otp_time', None)
+
+            flash('OTP verified. You can now reset your password.', 'info')
+            return redirect(url_for('auth.reset_password', email=reset_email))
+        else:
+            flash('Invalid OTP. Please try again.', 'error')
+            return render_template('otp_verify_reset.html')
+
+    return render_template('otp_verify_reset.html', email=session.get('reset_email', ''))
+
+@auth_bp.route('/reset_password', methods=['GET', 'POST'])
+def reset_password():
+    """Reset password with OTP verification"""
+    if not session.get('reset_email'):
+        flash('Invalid session. Please start over.', 'error')
+        return redirect(url_for('auth.forgot_password'))
+    
+    if request.method == 'POST':
+        new_password = request.form.get('new_password', '')
+        confirm_password = request.form.get('confirm_password', '')
+        
+        if not new_password or len(new_password) < 6:
+            flash('Password must be at least 6 characters long.', 'error')
+            return render_template('reset_password.html')
+        
+        if new_password != confirm_password:
+            flash('Passwords do not match.', 'error')
+            return render_template('reset_password.html')
+        
+        # Update password
+        user = User.query.filter_by(email=session['reset_email']).first()
+        if user:
+            user.password_hash = generate_password_hash(new_password, method='sha256')
+            db.session.commit()
+            
+            # Clear session
+            session.pop('reset_email', None)
+            
+            flash('Password reset successfully. Please login with your new password.', 'info')
+            return redirect(url_for('auth.login'))
+    
+    return render_template('reset_password.html', email=session.get('reset_email', ''))
 
 
 def send_verification_email(email, token):
         """Send email verification link to user email."""
-        from flask_mail import Message
-        from extensions import mail as extensions_mail
-    
         verification_url = url_for('auth.verify_email', token=token, _external=True)
     
         try:
@@ -257,13 +386,21 @@ def send_verification_email(email, token):
         
                 if smtp_configured and extensions_mail:
                         # Use Flask-Mail
+                        print(f"Attempting to send email via Flask-Mail to {email}")
+                        print(f"Sender: {sender_email}")
+                        print(f"Mail config: Server={current_app.config.get('MAIL_SERVER')}, Port={current_app.config.get('MAIL_PORT')}")
                         msg = Message(subject='Verify Your GlobeTrotter Account',
                                                     sender=current_app.config.get('MAIL_DEFAULT_SENDER') or sender_email,
                                                     recipients=[email])
                         msg.body = text
                         msg.html = html
-                        extensions_mail.send(msg)
-                        return True
+                        try:
+                            extensions_mail.send(msg)
+                            print(f"Email sent successfully via Flask-Mail")
+                            return True
+                        except Exception as e:
+                            print(f"Flask-Mail error: {e}")
+                            return False
         
                 # Fallback: use smtplib
                 import smtplib
@@ -273,6 +410,9 @@ def send_verification_email(email, token):
                 smtp_server = current_app.config.get('MAIL_SERVER', 'smtp.gmail.com')
                 smtp_port = current_app.config.get('MAIL_PORT', 587)
                 sender_password = current_app.config.get('MAIL_PASSWORD')
+                
+                print(f"Fallback: Attempting to send via smtplib to {email}")
+                print(f"Fallback: Server={smtp_server}, Port={smtp_port}, User={sender_email}")
         
                 if not smtp_configured:
                         # If email config not set, just log it (for development)
@@ -328,6 +468,7 @@ def google_login():
         return redirect(url_for('auth.login'))
 
     redirect_uri = url_for('auth.google_callback', _external=True)
+    print(f"DEBUG: Google OAuth redirect URI: {redirect_uri}")
     return oauth.google.authorize_redirect(redirect_uri)
 
 

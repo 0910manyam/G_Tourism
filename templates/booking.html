@@ -280,11 +280,27 @@ document.addEventListener('DOMContentLoaded', function() {
             filtered = filtered.filter(option => (option.stops ?? 0) === 0);
         } else if (['morning', 'afternoon', 'evening', 'night'].includes(filterValue)) {
             filtered = filtered.filter(option => {
-                const hour = parseInt(option.departure.time.split(':')[0]);
+                // Ensure we have a valid time string
+                if (!option.departure || !option.departure.time) return true;
+                
+                // Handle both 'HH:MM' and 'H:MM' formats
+                const timeParts = option.departure.time.toString().split(':');
+                if (timeParts.length < 2) return true;
+                
+                // Convert to 24-hour format
+                let hour = parseInt(timeParts[0], 10);
+                const minute = timeParts[1] ? parseInt(timeParts[1], 10) : 0;
+                
+                // Handle 12-hour format if needed (though our mock data should be 24h)
+                const isPM = option.departure.time.toLowerCase().includes('pm');
+                if (isPM && hour < 12) hour += 12;
+                if (!isPM && hour === 12) hour = 0;
+                
+                // Apply time filters
                 if (filterValue === 'morning') return hour >= 6 && hour < 12;
                 if (filterValue === 'afternoon') return hour >= 12 && hour < 18;
-                if (filterValue === 'evening') return hour >= 18 || hour === 0;
-                if (filterValue === 'night') return hour > 0 && hour < 6;
+                if (filterValue === 'evening') return hour >= 18 && hour < 24;  // Changed from hour >= 18 || hour === 0
+                if (filterValue === 'night') return hour >= 0 && hour < 6;      // Changed from hour > 0 && hour < 6
                 return true;
             });
         }
@@ -310,6 +326,10 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Render options in the container
     function renderOptions(type, options) {
+        if (!options || !Array.isArray(options)) {
+            console.error('Invalid options array:', options);
+            options = [];
+        }
         currentOptions = [...options];
         const processedOptions = processOptions(options, type);
         
@@ -497,22 +517,47 @@ document.addEventListener('DOMContentLoaded', function() {
     const initialTab = (defaultTransport && document.querySelector(`.transport-tab[data-type="${defaultTransport}"]`))
         ? document.querySelector(`.transport-tab[data-type="${defaultTransport}"]`)
         : document.querySelector('.transport-tab[data-type="flight"]');
+    
+    // Trigger initial load
     if (initialTab) {
         initialTab.click();
+    } else {
+        // Fallback to flight tab if no default is set
+        document.querySelector('.transport-tab[data-type="flight"]')?.click();
+    }
+    
+    // Function to handle filter/sort changes
+    function handleFilterChange() {
+        if (currentTransportType && currentOptions && currentOptions.length > 0) {
+            renderOptions(currentTransportType, currentOptions);
+        }
     }
     
     // Add event listeners for sorting and filtering
-    document.getElementById('sort-by').addEventListener('change', function() {
-        if (currentOption) {
-            renderOptions(currentTransportType, currentOptions);
-        }
-    });
+    const sortSelect = document.getElementById('sort-by');
+    const filterSelect = document.getElementById('filter-by');
     
-    document.getElementById('filter-by').addEventListener('change', function() {
-        if (currentOption) {
-            renderOptions(currentTransportType, currentOptions);
-        }
-    });
+    sortSelect.addEventListener('change', handleFilterChange);
+    filterSelect.addEventListener('change', handleFilterChange);
+    
+    // Store the original options when they're first loaded
+    const originalOptions = new Map();
+    
+    // Update the loadTransportOptions function to store original options
+    const originalLoadTransportOptions = window.loadTransportOptions;
+    window.loadTransportOptions = function(tab) {
+        originalLoadTransportOptions(tab);
+        // Store the original options when they're first loaded
+        fetch(`/book/transport-options?type=${currentTransportType}&destination_id=${context.destination_id}&date=${context.travel_date}&from_city=${encodeURIComponent(context.from_city || '')}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.options) {
+                    originalOptions.set(currentTransportType, [...data.options]);
+                    currentOptions = [...data.options];
+                    renderOptions(currentTransportType, currentOptions);
+                }
+            });
+    };
 });
 </script>
 {% endblock %}

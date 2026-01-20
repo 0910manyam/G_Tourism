@@ -1,6 +1,5 @@
-
 # ...existing code...
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, current_app
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, current_app, send_from_directory, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -8,14 +7,26 @@ from werkzeug.utils import secure_filename
 from datetime import datetime
 import os
 import json
-from verification_service import comprehensive_verification
-from rarity_scoring import calculate_rarity_score, calculate_points_reward, get_all_destinations_metrics
+import random
+import razorpay
+from functools import wraps
+from sqlalchemy import func, desc, or_
+from flask_mail import Mail, Message
+from itsdangerous import URLSafeTimedSerializer
+import logging
+import requests
+from PIL import Image
+import io
+import base64
 
 from dotenv import load_dotenv
 from flask_migrate import Migrate
 
-# Load environment variables from .env if present
+# Load environment variables from .env if present (MUST be before importing verification_service)
 load_dotenv()
+
+from verification_service import comprehensive_verification
+from rarity_scoring import calculate_rarity_score, calculate_points_reward, get_all_destinations_metrics
 
 app = Flask(__name__)
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
@@ -25,6 +36,18 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['TEMPLATES_AUTO_RELOAD'] = True  # Auto-reload templates in development
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'my_super_secret_jwt_key')
+app.config['RAZORPAY_KEY_ID'] = os.environ.get('RAZORPAY_KEY_ID')
+app.config['RAZORPAY_KEY_SECRET'] = os.environ.get('RAZORPAY_KEY_SECRET')
+
+# Email configuration
+app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER', 'smtp.gmail.com')
+app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', '587'))
+app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
+app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
+app.config['MAIL_USE_TLS'] = True
+app.config['MAIL_USE_SSL'] = False
+app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_USERNAME')  # Use username as default sender
 
 # Create upload folder if it doesn't exist (after app is defined)
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -43,119 +66,250 @@ def _get_mock_transport_data(travel_date, destination=None, origin_city=None):
         dest_code = 'GOI'
 
     route_code = f'{origin_code}-{dest_code}'
+    
+    # Get day of week for dynamic pricing and scheduling
+    day_of_week = _travel_date_to_day_of_week(travel_date) if travel_date else 'monday'
+    is_weekend = day_of_week in ['friday', 'saturday', 'sunday']
+    
+    # Base price multiplier based on destination popularity and weekend
+    base_price_multiplier = 1.2 if is_weekend else 1.0
+    if destination and hasattr(destination, 'popularity_score'):
+        base_price_multiplier *= (1 + (destination.popularity_score or 0) * 0.1)
+
+    # Generate flight options for different times of day
+    flight_options = [
+        # Morning Flights
+        {
+            'id': f'flt-{route_code}-101',
+            'airline': 'IndiGo',
+            'flightNumber': f'6E-{random.randint(100, 999)}',
+            'departure': {'time': '06:30', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '08:30', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 0m',
+            'price': int(4500 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
+        },
+        {
+            'id': f'flt-{route_code}-102',
+            'airline': 'Air India',
+            'flightNumber': f'AI-{random.randint(100, 999)}',
+            'departure': {'time': '09:15', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '11:30', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 15m',
+            'price': int(5200 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
+        },
+        # Afternoon Flights
+        {
+            'id': f'flt-{route_code}-201',
+            'airline': 'Vistara',
+            'flightNumber': f'UK-{random.randint(100, 999)}',
+            'departure': {'time': '12:45', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '14:45', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 0m',
+            'price': int(4800 * base_price_multiplier),
+            'stops': 1,
+            'amenities': ['Cabin Baggage', 'Check-in Baggage', 'Snack']
+        },
+        {
+            'id': f'flt-{route_code}-202',
+            'airline': 'SpiceJet',
+            'flightNumber': f'SG-{random.randint(100, 999)}',
+            'departure': {'time': '15:30', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '17:45', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 15m',
+            'price': int(4600 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Snack', 'Cabin Baggage']
+        },
+        # Evening Flights
+        {
+            'id': f'flt-{route_code}-301',
+            'airline': 'AirAsia',
+            'flightNumber': f'I5-{random.randint(100, 999)}',
+            'departure': {'time': '18:15', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '20:30', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 15m',
+            'price': int(4900 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Meal', 'Cabin Baggage']
+        },
+        # Night Flights
+        {
+            'id': f'flt-{route_code}-401',
+            'airline': 'IndiGo',
+            'flightNumber': f'6E-{random.randint(100, 999)}',
+            'departure': {'time': '21:45', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '23:55', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 10m',
+            'price': int(5100 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Snack', 'Cabin Baggage']
+        },
+        {
+            'id': f'flt-{route_code}-402',
+            'airline': 'Vistara',
+            'flightNumber': f'UK-{random.randint(100, 999)}',
+            'departure': {'time': '23:30', 'location': f'{origin_city} ({origin_code})'},
+            'arrival': {'time': '01:45', 'location': f'{dest_city} ({dest_code})'},
+            'duration': '2h 15m',
+            'price': int(4700 * base_price_multiplier),
+            'stops': 0,
+            'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
+        }
+    ]
+
+    # Generate train options for different times of day
+    train_options = [
+        # Morning Trains
+        {
+            'id': f'trn-{route_code}-101',
+            'name': 'Shatabdi Express',
+            'number': f'120{random.randint(10, 99)}',
+            'departure': {'time': '06:00', 'location': origin_city},
+            'arrival': {'time': '12:00', 'location': dest_city},
+            'duration': '6h 0m',
+            'price': int(1800 * base_price_multiplier * 0.8),  # Trains are generally cheaper
+            'type': 'CC',
+            'amenities': ['Meal', 'WiFi', 'Charging Points'],
+            'stops': 5
+        },
+        # Afternoon Trains
+        {
+            'id': f'trn-{route_code}-201',
+            'name': 'Duronto Express',
+            'number': f'122{random.randint(10, 99)}',
+            'departure': {'time': '12:30', 'location': origin_city},
+            'arrival': {'time': '20:30', 'location': dest_city},
+            'duration': '8h 0m',
+            'price': int(2100 * base_price_multiplier * 0.8),
+            'type': '3A AC',
+            'amenities': ['Food Included', 'Bedding', 'Charging Points'],
+            'stops': 2
+        },
+        # Evening Trains
+        {
+            'id': f'trn-{route_code}-301',
+            'name': 'Rajdhani Express',
+            'number': f'129{random.randint(10, 99)}',
+            'departure': {'time': '16:55', 'location': origin_city},
+            'arrival': {'time': '08:30', 'location': dest_city},
+            'duration': '15h 35m',
+            'price': int(3500 * base_price_multiplier * 0.8),
+            'type': '2A AC',
+            'amenities': ['Food Included', 'Bedding', 'Charging Points', 'Pantry Car'],
+            'stops': 3
+        },
+        # Night Trains
+        {
+            'id': f'trn-{route_code}-401',
+            'name': 'Garib Rath',
+            'number': f'229{random.randint(10, 99)}',
+            'departure': {'time': '22:30', 'location': origin_city},
+            'arrival': {'time': '07:15', 'location': dest_city},
+            'duration': '8h 45m',
+            'price': int(1200 * base_price_multiplier * 0.8),
+            'type': '3A AC',
+            'amenities': ['Charging Points', 'Pantry Car'],
+            'stops': 8
+        }
+    ]
+
+    # Generate bus options for different times of day
+    bus_operators = ['Neeta Travels', 'SRS Travels', 'KPN Travels', 'VRL Travels', 'Orange Travels',
+                    'Sahara Travels', 'Humsafar Travels', 'SRS SCANIA', 'Kallada Travels', 'Kaveri Travels']
+    
+    bus_options = [
+        # Morning Buses
+        {
+            'id': f'bus-{route_code}-101',
+            'operator': random.choice(bus_operators),
+            'departure': {'time': '05:00', 'location': origin_city},
+            'arrival': {'time': '15:00', 'location': dest_city},
+            'duration': '10h 0m',
+            'price': int(1200 * base_price_multiplier * 0.7),  # Buses are the cheapest
+            'type': 'AC Sleeper',
+            'amenities': ['AC', 'Water Bottle', 'Blanket', 'Charging Points'],
+            'stops': 2
+        },
+        # Afternoon Buses
+        {
+            'id': f'bus-{route_code}-201',
+            'operator': random.choice(bus_operators),
+            'departure': {'time': '12:00', 'location': origin_city},
+            'arrival': {'time': '22:00', 'location': dest_city},
+            'duration': '10h 0m',
+            'price': int(1100 * base_price_multiplier * 0.7),
+            'type': 'Non-AC Seater',
+            'amenities': ['Water Bottle'],
+            'stops': 3
+        },
+        # Evening Buses
+        {
+            'id': f'bus-{route_code}-301',
+            'operator': random.choice(bus_operators),
+            'departure': {'time': '18:00', 'location': origin_city},
+            'arrival': {'time': '04:00', 'location': dest_city},
+            'duration': '10h 0m',
+            'price': int(1300 * base_price_multiplier * 0.7),
+            'type': 'AC Sleeper',
+            'amenities': ['AC', 'Blanket', 'Charging Points'],
+            'stops': 1
+        },
+        # Night Buses
+        {
+            'id': f'bus-{route_code}-401',
+            'operator': random.choice(bus_operators),
+            'departure': {'time': '22:30', 'location': origin_city},
+            'arrival': {'time': '08:30', 'location': dest_city},
+            'duration': '10h 0m',
+            'price': int(1400 * base_price_multiplier * 0.7),
+            'type': 'AC Sleeper (2+1)',
+            'amenities': ['AC', 'Blanket', 'Charging Points', 'Snacks'],
+            'stops': 0
+        },
+        # Additional bus options for more variety
+        {
+            'id': f'bus-{route_code}-501',
+            'operator': random.choice(bus_operators),
+            'departure': {'time': '20:00', 'location': origin_city},
+            'arrival': {'time': '06:00', 'location': dest_city},
+            'duration': '10h 0m',
+            'price': int(1500 * base_price_multiplier * 0.7),
+            'type': 'AC Sleeper (Luxury)',
+            'amenities': ['AC', 'Blanket', 'Pillow', 'Charging Points', 'Dinner', 'Breakfast'],
+            'stops': 0
+        }
+    ]
 
     mock_data = {
-        'flight': [
-            {
-                'id': f'flt-{route_code}-001',
-                'airline': 'IndiGo',
-                'flightNumber': '6E-123',
-                'departure': {'time': '10:00', 'location': f'{origin_city} ({origin_code})'},
-                'arrival': {'time': '12:00', 'location': f'{dest_city} ({dest_code})'},
-                'duration': '2h 0m',
-                'price': 4500,
-                'stops': 0,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage']
-            },
-            {
-                'id': f'flt-{route_code}-002',
-                'airline': 'Air India',
-                'flightNumber': 'AI-456',
-                'departure': {'time': '14:30', 'location': f'{origin_city} ({origin_code})'},
-                'arrival': {'time': '16:45', 'location': f'{dest_city} ({dest_code})'},
-                'duration': '2h 15m',
-                'price': 5200,
-                'stops': 0,
-                'amenities': ['Meal', 'Cabin Baggage', 'Check-in Baggage', 'Extra Legroom']
-            },
-            {
-                'id': f'flt-{route_code}-003',
-                'airline': 'Vistara',
-                'flightNumber': 'UK-789',
-                'departure': {'time': '18:00', 'location': f'{origin_city} ({origin_code})'},
-                'arrival': {'time': '20:00', 'location': f'{dest_city} ({dest_code})'},
-                'duration': '2h 0m',
-                'price': 4800,
-                'stops': 1,
-                'amenities': ['Cabin Baggage', 'Check-in Baggage', 'Snack']
-            }
-        ],
-        'train': [
-            {
-                'id': f'trn-{route_code}-001',
-                'name': 'Rajdhani Express',
-                'number': '12951',
-                'departure': {'time': '16:55', 'location': origin_city},
-                'arrival': {'time': '08:30', 'location': dest_city},
-                'duration': '15h 35m',
-                'price': 3500,
-                'type': '3A AC',
-                'amenities': ['Food Included', 'Bedding', 'Charging Points', 'Pantry Car']
-            },
-            {
-                'id': f'trn-{route_code}-002',
-                'name': 'Shatabdi Express',
-                'number': '12009',
-                'departure': {'time': '07:00', 'location': origin_city},
-                'arrival': {'time': '13:00', 'location': dest_city},
-                'duration': '6h 0m',
-                'price': 1800,
-                'type': 'CC',
-                'amenities': ['Meal', 'WiFi', 'Charging Points']
-            },
-            {
-                'id': f'trn-{route_code}-003',
-                'name': 'Duronto Express',
-                'number': '12259',
-                'departure': {'time': '22:00', 'location': origin_city},
-                'arrival': {'time': '06:00', 'location': dest_city},
-                'duration': '8h 0m',
-                'price': 2100,
-                'type': '2S',
-                'amenities': ['Water Bottle', 'Snacks on Board']
-            }
-        ],
-        'bus': [
-            {
-                'id': f'bus-{route_code}-001',
-                'operator': 'Neeta Travels',
-                'departure': {'time': '20:00', 'location': origin_city},
-                'arrival': {'time': '06:00', 'location': dest_city},
-                'duration': '10h 0m',
-                'price': 1500,
-                'type': 'AC Sleeper',
-                'amenities': ['AC', 'Water Bottle', 'Blanket', 'Charging Points']
-            },
-            {
-                'id': f'bus-{route_code}-002',
-                'operator': 'SRS Travels',
-                'departure': {'time': '22:00', 'location': origin_city},
-                'arrival': {'time': '08:00', 'location': dest_city},
-                'duration': '10h 0m',
-                'price': 1200,
-                'type': 'Non-AC Seater',
-                'amenities': ['Water Bottle']
-            },
-            {
-                'id': f'bus-{route_code}-003',
-                'operator': 'KPN Travels',
-                'departure': {'time': '21:00', 'location': origin_city},
-                'arrival': {'time': '07:00', 'location': dest_city},
-                'duration': '10h 0m',
-                'price': 1350,
-                'type': 'AC Sleeper',
-                'amenities': ['AC', 'Blanket', 'Charging Points']
-            }
-        ]
+        'flight': flight_options,
+        'train': train_options,
+        'bus': bus_options
     }
 
-    day_of_week = _travel_date_to_day_of_week(travel_date)
-    if day_of_week in ['friday', 'saturday', 'sunday']:
-        for transport_key in mock_data:
-            for option in mock_data[transport_key]:
-                option['price'] = int(option['price'] * 1.2)
+    # Price adjustments are now handled in the individual option generation
+    # This allows for more granular control over pricing
 
     return mock_data
+
+def _get_razorpay_client():
+    key_id = app.config.get('RAZORPAY_KEY_ID')
+    key_secret = app.config.get('RAZORPAY_KEY_SECRET')
+    if not key_id or not key_secret:
+        return None
+    return razorpay.Client(auth=(key_id, key_secret))
+
+def _calculate_booking_amounts(booking):
+    tax_amount = (booking.base_amount + booking.transport_amount) * 0.18
+    total_amount = (booking.base_amount + booking.transport_amount + tax_amount) - booking.discount_applied
+    total_amount = max(0, float(total_amount))
+
+    booking.tax_amount = float(tax_amount)
+    booking.total_amount = float(total_amount)
+    return tax_amount, total_amount
 
     # ...existing code...
 
@@ -303,6 +457,18 @@ def save_uploaded_file(file):
     return None
 
 
+# Favicon route
+@app.route('/favicon.ico')
+def favicon():
+    return send_from_directory(os.path.join(app.root_path, 'static'),
+                             'favicon.ico', mimetype='image/vnd.microsoft.icon')
+
+# Route to serve uploaded files
+@app.route('/uploads/<filename>')
+def uploaded_file(filename):
+    """Serve uploaded challenge submission images"""
+    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
 # Register blueprints
 from auth import auth_bp
 app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -315,23 +481,93 @@ def user_profile_redirect(user_id):
 # Routes
 @app.route('/')
 def index():
-    # Get featured destinations
-    featured_destinations = Destination.query.filter_by(is_offbeat=True).limit(6).all()
-    popular_destinations = Destination.query.order_by(Destination.popularity_score.desc()).limit(6).all()
+    # Get featured destinations, fall back to regular ones if none are featured
+    featured_destinations = Destination.query.filter_by(is_featured=True).limit(6).all()
+    if not featured_destinations:
+        featured_destinations = Destination.query.order_by(Destination.id).limit(6).all()
     
+    # Get upcoming events (mock data for now)
+    upcoming_events = [
+        {'name': 'Monsoon Trek', 'date': '2023-07-15', 'location': 'Western Ghats'},
+        {'name': 'Heritage Walk', 'date': '2023-07-22', 'location': 'Old Delhi'},
+        {'name': 'Beach Cleanup', 'date': '2023-08-05', 'location': 'Goa'}
+    ]
+    
+    # Get top users for leaderboard preview
+    top_users = User.query.order_by(User.points.desc()).limit(5).all()
+    
+    # Prepare user data for the template
     user_data = None
     if current_user.is_authenticated:
+        # Check for pending rewards
+        has_pending_rewards = any(booking.status == 'completed' and not booking.reward_claimed 
+                                for booking in current_user.bookings)
+        
+        # Get user stats
         user_data = {
             'points': current_user.points,
             'level': current_user.level,
-            'visits_count': len(current_user.visits),
-            'achievements_count': len(current_user.achievements)
+            'visits_count': Visit.query.filter_by(user_id=current_user.id).count(),
+            'achievements_count': UserAchievement.query.filter_by(user_id=current_user.id).count()
         }
+    else:
+        has_pending_rewards = False
+    
+    # Get popular destinations (top 6 by number of visits, excluding featured ones)
+    popular_destinations = db.session.query(
+        Destination,
+        db.func.count(Visit.id).label('visit_count')
+    ).outerjoin(Visit)
+    
+    # If we have featured destinations, exclude them from popular
+    if featured_destinations:
+        featured_ids = [d.id for d in featured_destinations]
+        popular_destinations = popular_destinations.filter(~Destination.id.in_(featured_ids))
+    
+    popular_destinations = popular_destinations.group_by(Destination.id)
+    popular_destinations = popular_destinations.order_by(db.desc('visit_count')).limit(6).all()
+    
+    # Extract just the destination objects
+    popular_destinations = [dest for dest, _ in popular_destinations] if popular_destinations else []
+    
+    # If we don't have enough popular destinations, add some more non-featured ones
+    if len(popular_destinations) < 6:
+        additional_needed = 6 - len(popular_destinations)
+        additional_query = Destination.query
+        
+        if featured_destinations:
+            featured_ids = [d.id for d in featured_destinations]
+            additional_query = additional_query.filter(~Destination.id.in_(featured_ids))
+        if popular_destinations:
+            popular_ids = [d.id for d in popular_destinations]
+            additional_query = additional_query.filter(~Destination.id.in_(popular_ids))
+            
+        additional_destinations = additional_query.limit(additional_needed).all()
+        popular_destinations.extend(additional_destinations)
     
     return render_template('index.html', 
                          featured=featured_destinations,
                          popular=popular_destinations,
+                         upcoming_events=upcoming_events,
+                         top_users=top_users,
+                         has_pending_rewards=has_pending_rewards,
                          user_data=user_data)
+
+@app.route('/about')
+def about():
+    return render_template('about.html')
+
+@app.route('/help-center')
+def help_center():
+    return render_template('help_center.html')
+
+@app.route('/contact')
+def contact():
+    return render_template('contact.html')
+
+@app.route('/privacy-policy')
+def privacy_policy():
+    return render_template('privacy_policy.html')
 
 @app.route('/explore')
 def explore():
@@ -379,11 +615,19 @@ def destination_detail(destination_id):
     challenges = Challenge.query.filter_by(destination_id=destination_id, is_active=True).all()
     
     user_visited = False
+    completed_challenge_ids = set()
     if current_user.is_authenticated:
         user_visited = Visit.query.filter_by(
             user_id=current_user.id,
             destination_id=destination_id
         ).first() is not None
+        
+        # Get completed challenge IDs for this user
+        completed_submissions = ChallengeSubmission.query.filter_by(
+            user_id=current_user.id,
+            verification_status='verified'
+        ).all()
+        completed_challenge_ids = {sub.challenge_id for sub in completed_submissions}
     
     # Calculate rarity points for this destination
     all_dests = Destination.query.all()
@@ -395,7 +639,8 @@ def destination_detail(destination_id):
                          rarity_points=points,
                          rarity_score=round(rarity, 3),
                          challenges=challenges,
-                         user_visited=user_visited)
+                         user_visited=user_visited,
+                         completed_challenge_ids=completed_challenge_ids)
 
 @app.route('/checkin/<int:destination_id>', methods=['POST'])
 @login_required
@@ -505,10 +750,18 @@ def profile():
         return redirect(url_for('profile'))
     user_visits = Visit.query.filter_by(user_id=user.id).order_by(Visit.visit_date.desc()).all()
     user_achievements = UserAchievement.query.filter_by(user_id=user.id).all()
+    user_bookings = Booking.query.filter_by(user_id=user.id).order_by(Booking.booking_date.desc()).all()
+    # Get completed challenges (verified submissions)
+    completed_challenges = ChallengeSubmission.query.filter_by(
+        user_id=user.id,
+        verification_status='verified'
+    ).order_by(ChallengeSubmission.verified_at.desc()).all()
     return render_template('profile.html',
                          user=user,
                          visits=user_visits,
-                         achievements=user_achievements)
+                         achievements=user_achievements,
+                         bookings=user_bookings,
+                         completed_challenges=completed_challenges)
 
 # Booking Routes
 @app.route('/book/<int:destination_id>', methods=['GET'])
@@ -549,25 +802,46 @@ def book_transport_options(destination_id):
 @login_required
 def get_transport_options():
     """Get transport options (flight, train, bus) for the booking"""
-    transport_type = request.args.get('type')
+    transport_type = request.args.get('type', '').lower()
     travel_date = request.args.get('date')
     destination_id = request.args.get('destination_id')
     from_city = request.args.get('from_city', '').strip()
-    destination = None
-    if destination_id:
-        try:
-            destination = Destination.query.get(int(destination_id))
-        except Exception:
-            destination = None
+    
+    # Validate required parameters
+    if not transport_type or not travel_date or not destination_id:
+        return jsonify({'success': False, 'message': 'Missing required parameters'}), 400
+    
+    # Get destination
+    try:
+        destination = Destination.query.get(int(destination_id))
+        if not destination:
+            return jsonify({'success': False, 'message': 'Destination not found'}), 404
+    except (ValueError, Exception):
+        return jsonify({'success': False, 'message': 'Invalid destination ID'}), 400
+    
+    # Get transport data
     mock_data = _get_mock_transport_data(travel_date, destination, from_city)
     
+    # Filter by transport type if specified
     if transport_type not in mock_data:
         return jsonify({'success': False, 'message': 'Invalid transport type'}), 400
-        
+    
+    # Get options for the requested transport type
     options = mock_data.get(transport_type, [])
+    
+    # Apply weekend pricing if needed
+    day_of_week = _travel_date_to_day_of_week(travel_date)
+    if day_of_week in ['friday', 'saturday', 'sunday']:
+        for option in options:
+            if 'price' in option:
+                option['price'] = int(option['price'] * 1.2)
+    
     return jsonify({
         'success': True,
-        'options': options
+        'options': options,
+        'destination': destination.name,
+        'from_city': from_city or 'Mumbai',
+        'travel_date': travel_date
     })
 
 @app.route('/api/bookings', methods=['POST'])
@@ -627,9 +901,9 @@ def create_booking():
     booking = Booking(
         user_id=current_user.id,
         destination_id=destination.id,
-        booking_type=transport_type,
+        transport_type=transport_type,
         travel_date=datetime.strptime(travel_date, '%Y-%m-%d'),
-        transport_details=selected_option,
+        transport_details=json.dumps(selected_option),
         num_people=num_people,
         base_amount=base_amount,
         transport_amount=transport_amount,
@@ -654,18 +928,132 @@ def payment(booking_id):
     if booking.user_id != current_user.id:
         return redirect(url_for('index'))
 
+    if booking.payment_status == 'completed':
+        return redirect(url_for('profile'))
+
     destination = booking.destination
-    tax_amount = (booking.base_amount + booking.transport_amount) * 0.18
-    total_amount = (booking.base_amount + booking.transport_amount + tax_amount) - booking.discount_applied
-    total_amount = max(0, total_amount)
+    tax_amount, total_amount = _calculate_booking_amounts(booking)
+
+    client = _get_razorpay_client()
+    razorpay_enabled = client is not None
+    razorpay_order_id = None
+    razorpay_amount = None
+    razorpay_currency = 'INR'
+
+    if razorpay_enabled:
+        razorpay_amount = int(round(total_amount * 100))
+
+        if booking.razorpay_order_id and booking.payment_status != 'completed':
+            razorpay_order_id = booking.razorpay_order_id
+        else:
+            order = client.order.create({
+                'amount': razorpay_amount,
+                'currency': razorpay_currency,
+                'receipt': f'booking_{booking.id}',
+                'payment_capture': 1
+            })
+            razorpay_order_id = order.get('id')
+            booking.razorpay_order_id = razorpay_order_id
+
+    db.session.commit()
 
     return render_template(
         'payment.html',
         booking=booking,
         destination=destination,
         tax_amount=tax_amount,
-        total_amount=total_amount
+        total_amount=total_amount,
+        razorpay_enabled=razorpay_enabled,
+        razorpay_key_id=app.config.get('RAZORPAY_KEY_ID'),
+        razorpay_order_id=razorpay_order_id,
+        razorpay_amount=razorpay_amount,
+        razorpay_currency=razorpay_currency
     )
+
+@app.route('/payment/verify', methods=['POST'])
+@login_required
+def verify_payment():
+    data = request.get_json(silent=True) or {}
+
+    booking_id = data.get('booking_id')
+    razorpay_order_id = data.get('razorpay_order_id')
+    razorpay_payment_id = data.get('razorpay_payment_id')
+    razorpay_signature = data.get('razorpay_signature')
+
+    if not booking_id or not razorpay_order_id or not razorpay_payment_id or not razorpay_signature:
+        return jsonify({'success': False, 'message': 'Missing payment details'}), 400
+
+    booking = Booking.query.get_or_404(int(booking_id))
+    if booking.user_id != current_user.id:
+        return jsonify({'success': False, 'message': 'Unauthorized'}), 403
+
+    if booking.payment_status == 'completed':
+        return jsonify({'success': True, 'redirect_url': url_for('profile')})
+
+    client = _get_razorpay_client()
+    if not client:
+        return jsonify({'success': False, 'message': 'Razorpay is not configured on the server'}), 500
+
+    if booking.razorpay_order_id and booking.razorpay_order_id != razorpay_order_id:
+        return jsonify({'success': False, 'message': 'Order mismatch'}), 400
+
+    try:
+        client.utility.verify_payment_signature({
+            'razorpay_order_id': razorpay_order_id,
+            'razorpay_payment_id': razorpay_payment_id,
+            'razorpay_signature': razorpay_signature
+        })
+    except Exception:
+        return jsonify({'success': False, 'message': 'Payment verification failed'}), 400
+
+    _calculate_booking_amounts(booking)
+
+    if booking.points_used > 0:
+        current_user.points = max(0, current_user.points - booking.points_used)
+
+    all_destinations = Destination.query.all()
+    metrics = get_all_destinations_metrics(all_destinations)
+    rarity_score = calculate_rarity_score(
+        booking.destination,
+        metrics['all_visits_count'],
+        metrics['all_ratings'],
+        user_distance=None
+    )
+    base_points = calculate_points_reward(booking.destination, rarity_score, base_points=50, max_points=300)
+    points_earned = int(base_points * booking.num_people * 0.8)
+
+    booking.points_earned = points_earned
+    current_user.points += points_earned
+
+    booking.payment_status = 'completed'
+    booking.status = 'confirmed'
+    booking.payment_date = datetime.utcnow()
+    booking.razorpay_order_id = razorpay_order_id
+    booking.razorpay_payment_id = razorpay_payment_id
+    booking.razorpay_signature = razorpay_signature
+
+    db.session.commit()
+
+    return jsonify({'success': True, 'redirect_url': url_for('booking_confirmation', booking_id=booking.id)})
+
+@app.route('/booking/confirmation/<int:booking_id>')
+@login_required
+def booking_confirmation(booking_id):
+    """Display booking confirmation page after successful payment"""
+    booking = Booking.query.get_or_404(booking_id)
+    
+    # Verify booking belongs to current user
+    if booking.user_id != current_user.id:
+        flash('Unauthorized access', 'error')
+        return redirect(url_for('index'))
+    
+    # Calculate amounts
+    tax_amount, total_amount = _calculate_booking_amounts(booking)
+    
+    return render_template('booking_confirmation.html', 
+                         booking=booking,
+                         tax_amount=tax_amount,
+                         total_amount=total_amount)
 
 @app.route('/payment/success/<int:booking_id>', methods=['POST'])
 @login_required
@@ -1000,7 +1388,20 @@ def submit_challenge(challenge_id):
             current_user.level = calculate_level(current_user.points)
             flash(f'✓ Challenge verified! You earned {challenge.points} points!', 'success')
         else:
-            flash('✗ Challenge verification failed. Please try again with a better photo and location.', 'error')
+            # Provide more detailed error message
+            image_verification = verification_result.get('image_verification', {})
+            geo_verification = verification_result.get('geolocation_verification', {})
+            
+            error_parts = []
+            if not image_verification.get('verified', False):
+                confidence = image_verification.get('confidence_score', 0)
+                error_parts.append(f"Image verification failed (confidence: {confidence}%)")
+            if not geo_verification.get('verified', False):
+                distance = geo_verification.get('distance_km', 'unknown')
+                error_parts.append(f"Location verification failed (distance: {distance}km)")
+            
+            error_msg = '✗ Challenge verification failed. ' + '. '.join(error_parts) if error_parts else '✗ Challenge verification failed. Please try again with a better photo and location.'
+            flash(error_msg, 'error')
         
         db.session.commit()
         

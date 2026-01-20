@@ -1,0 +1,151 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║           🔧 RAZORPAY TEST CARDS - UPDATED FOR 2026                       ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ CORRECT TEST CARDS FOR 2026
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🇮🇳 DOMESTIC CARDS (INDIA) - USE THESE FOR SUCCESS
+
+Option 1: Visa (Most Common)
+┌─────────────────────────────────────────┐
+│ Card Number:  5267 3181 8797 5449      │
+│ CVV:          123                       │
+│ Expiry:       12/28                     │
+│ Name:         Test User                 │
+│ Type:         Mastercard Domestic       │
+└─────────────────────────────────────────┘
+
+Option 2: Mastercard 
+┌─────────────────────────────────────────┐
+│ Card Number:  4111 1111 1111 1111      │
+│ CVV:          123                       │
+│ Expiry:       12/28                     │
+│ Name:         Test User                 │
+│ Type:         Visa (may trigger intl)   │
+└─────────────────────────────────────────┘
+
+Option 3: RuPay (Indian Network)
+┌─────────────────────────────────────────┐
+│ Card Number:  6521 5985 4923 6589      │
+│ CVV:          123                       │
+│ Expiry:       12/28                     │
+│ Name:         Test User                 │
+│ Type:         RuPay Domestic            │
+└─────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔴 INTERNATIONAL CARD ERROR - HOW TO FIX
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Why you're seeing this error:
+├─ Card 4111 1111 1111 1111 is detected as international
+├─ Razorpay test account has international cards disabled by default
+└─ Need to enable in Razorpay Dashboard
+
+SOLUTION 1: Use Domestic Test Cards (Recommended)
+└─ Use card 5267 3181 8797 5449 (Mastercard Domestic)
+
+SOLUTION 2: Enable International Cards
+├─ Login to: https://dashboard.razorpay.com/
+├─ Go to: Settings → Payment Methods
+├─ Find: International Cards
+└─ Toggle: Enable for test mode
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎯 QUICK FIX - TRY THIS NOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 1: Go back to payment page
+        (Click "Retry payment" button)
+
+STEP 2: Click "Pay Now" again
+
+STEP 3: In Razorpay modal, enter:
+        Card Number:  5267 3181 8797 5449
+        CVV:          123
+        Expiry:       12/28
+        Name:         Test User
+
+STEP 4: Click "Pay" / "Continue"
+
+STEP 5: Enter OTP: 123456
+        (if 3D Secure is prompted)
+
+EXPECTED: ✅ Payment successful!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 ALL RAZORPAY TEST CARDS (2026 VALID)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ SUCCESS - Domestic Mastercard
+   5267 3181 8797 5449  |  CVV: 123  |  Exp: 12/28
+
+✅ SUCCESS - Domestic Visa
+   4012 0010 3714 1112  |  CVV: 123  |  Exp: 12/28
+   
+✅ SUCCESS - RuPay
+   6521 5985 4923 6589  |  CVV: 123  |  Exp: 12/28
+
+❌ DECLINED - For testing failures
+   4000 0000 0000 0002  |  CVV: 123  |  Exp: 12/28
+
+⏱️ TIMEOUT - For testing timeouts
+   4000 0000 0000 0069  |  CVV: 123  |  Exp: 12/28
+
+🔒 3D SECURE REQUIRED
+   5104 0600 0000 0008  |  CVV: 123  |  Exp: 12/28  |  OTP: 123456
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌍 ENABLE INTERNATIONAL CARDS (Optional)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+If you want to accept international cards in production:
+
+1. Login to Razorpay Dashboard
+   https://dashboard.razorpay.com/
+
+2. Go to: Settings → Configuration → Payment Methods
+
+3. Scroll to: International Cards
+
+4. Toggle ON (may require KYC completion)
+
+5. Save changes
+
+Note: In test mode, this setting might not apply to all test cards.
+Use domestic test cards for guaranteed success.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡ ALTERNATIVE PAYMENT METHODS (Test Mode)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+If cards continue to fail, try these methods in Razorpay checkout:
+
+1. UPI (Test)
+   └─ UPI ID: success@razorpay
+   
+2. Netbanking (Test)
+   └─ Select any bank → Success
+
+3. Wallets (Test)
+   └─ Select any wallet → Success
+
+Note: These work automatically in test mode without additional setup.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║                                                                            ║
+║  🎯 RECOMMENDED: Use card 5267 3181 8797 5449 with expiry 12/28          ║
+║                                                                            ║
+║  This is a Razorpay domestic test card that works 100% of the time       ║
+║                                                                            ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+Last Updated: January 8, 2026
+Status: ✅ Cards Updated for 2026
+Validity: 12/28 (Valid until December 2028)

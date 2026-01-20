@@ -57,23 +57,59 @@
                 <div class="md:w-1/2">
                     <div class="bg-blue-50 border border-blue-200 rounded-lg p-6">
                         <h2 class="text-xl font-bold text-center text-blue-800 mb-6">Secure Payment</h2>
-                        
-                        <form action="{{ url_for('payment_success', booking_id=booking.id) }}" method="POST" class="space-y-4">
+
+                        {% if razorpay_enabled %}
+                        <div class="space-y-4">
                             <div class="mt-2 text-sm text-blue-700">
-                                This project is currently using a simulated payment step.
+                                You will be redirected to Razorpay to complete a secure payment.
+                            </div>
+
+                            <!-- Payment Methods -->
+                            <div class="bg-white rounded-lg p-4 border border-gray-200">
+                                <p class="text-xs font-semibold text-gray-600 mb-3 text-center">ACCEPTED PAYMENT METHODS</p>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div class="flex items-center space-x-2 text-xs text-gray-700">
+                                        <span class="text-lg">💳</span>
+                                        <span>Credit/Debit Cards</span>
+                                    </div>
+                                    <div class="flex items-center space-x-2 text-xs text-gray-700">
+                                        <span class="text-lg">📱</span>
+                                        <span>UPI (GPay, PhonePe)</span>
+                                    </div>
+                                    <div class="flex items-center space-x-2 text-xs text-gray-700">
+                                        <span class="text-lg">🏦</span>
+                                        <span>Net Banking</span>
+                                    </div>
+                                    <div class="flex items-center space-x-2 text-xs text-gray-700">
+                                        <span class="text-lg">💰</span>
+                                        <span>Wallets</span>
+                                    </div>
+                                </div>
+                                <div class="mt-3 flex justify-center items-center space-x-2 text-xs text-gray-500">
+                                    <svg class="w-4 h-4 text-green-600" fill="currentColor" viewBox="0 0 20 20">
+                                        <path fill-rule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944 11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+                                    </svg>
+                                    <span>Secured by Razorpay</span>
+                                </div>
                             </div>
 
                             <div class="mt-6">
-                                <button type="submit"
+                                <button type="button" id="pay-now-btn"
                                         class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
-                                    Confirm Payment ₹{{ "%.2f"|format(total_amount) }}
+                                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                    </svg>
+                                    Pay ₹{{ "%.2f"|format(total_amount) }} Securely
                                 </button>
                             </div>
-                            
-                            <p class="text-xs text-center text-gray-500 mt-4">
-                                On confirm, your booking will be marked as paid and points will be updated.
-                            </p>
-                        </form>
+
+                            <p class="text-xs text-center text-gray-500 mt-4" id="payment-status-msg"></p>
+                        </div>
+                        {% else %}
+                        <div class="mt-2 text-sm text-yellow-800 bg-yellow-50 border border-yellow-200 rounded p-3">
+                            Razorpay is not configured on the server. Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> to your environment and restart the app.
+                        </div>
+                        {% endif %}
                     </div>
                     
                     <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
@@ -97,4 +133,87 @@
         </div>
     </div>
 </div>
+
+{% if razorpay_enabled %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script type="application/json" id="razorpay-context">{{ {
+    'key': razorpay_key_id,
+    'amount': razorpay_amount,
+    'currency': razorpay_currency,
+    'order_id': razorpay_order_id,
+    'verify_url': url_for('verify_payment'),
+    'booking_id': booking.id,
+    'user_name': (current_user.username if current_user.is_authenticated else ''),
+    'user_email': (current_user.email if current_user.is_authenticated else '')
+} | tojson }}</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const payBtn = document.getElementById('pay-now-btn');
+    const statusEl = document.getElementById('payment-status-msg');
+    if (!payBtn) return;
+
+    const contextEl = document.getElementById('razorpay-context');
+    const ctx = contextEl ? JSON.parse(contextEl.textContent) : null;
+    if (!ctx) return;
+
+    payBtn.addEventListener('click', function () {
+        payBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Opening payment gateway...';
+
+        const options = {
+            key: ctx.key,
+            amount: ctx.amount,
+            currency: ctx.currency,
+            name: 'GlobeTrotter',
+            description: 'Booking #' + ctx.booking_id,
+            order_id: ctx.order_id,
+            prefill: {
+                name: ctx.user_name,
+                email: ctx.user_email
+            },
+            theme: {
+                color: '#2563EB'
+            },
+            handler: function (response) {
+                if (statusEl) statusEl.textContent = 'Verifying payment...';
+                fetch(ctx.verify_url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        booking_id: ctx.booking_id,
+                        razorpay_order_id: response.razorpay_order_id,
+                        razorpay_payment_id: response.razorpay_payment_id,
+                        razorpay_signature: response.razorpay_signature
+                    })
+                })
+                .then(r => r.json().then(j => ({ ok: r.ok, body: j })))
+                .then(({ ok, body }) => {
+                    if (ok && body.success && body.redirect_url) {
+                        window.location.href = body.redirect_url;
+                        return;
+                    }
+                    payBtn.disabled = false;
+                    if (statusEl) statusEl.textContent = (body && body.message) ? body.message : 'Payment verification failed.';
+                })
+                .catch(() => {
+                    payBtn.disabled = false;
+                    if (statusEl) statusEl.textContent = 'Payment verification failed.';
+                });
+            },
+            modal: {
+                ondismiss: function () {
+                    payBtn.disabled = false;
+                    if (statusEl) statusEl.textContent = '';
+                }
+            }
+        };
+
+        const rzp = new Razorpay(options);
+        rzp.open();
+    });
+});
+</script>
+{% endif %}
 {% endblock %}

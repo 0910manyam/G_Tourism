@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}GlobeTrotter - Explore, Earn, Experience{% endblock %}</title>
+    <!-- Favicon with gradient globe icon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><style>text{font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif; font-size: 80px; fill: url(%23grad);}</style><defs><linearGradient id='grad' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' style='stop-color:#6366f1;'/><stop offset='100%' style='stop-color:#8b5cf6;'/></linearGradient></defs><text y='.9em'>🌍</text></svg>" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -184,31 +186,61 @@
                 <div>
                     <h4 class="font-semibold mb-4">Quick Links</h4>
                     <ul class="space-y-2 text-gray-400">
+                        <li><a href="{{ url_for('index') }}" class="hover:text-white transition">Home</a></li>
                         <li><a href="{{ url_for('explore') }}" class="hover:text-white transition">Explore</a></li>
                         <li><a href="{{ url_for('leaderboard') }}" class="hover:text-white transition">Leaderboard</a></li>
-                        <li><a href="#" class="hover:text-white transition">About Us</a></li>
+                        <li><a href="{{ url_for('about') }}" class="hover:text-white transition">About Us</a></li>
+                        {% if current_user.is_authenticated %}
+                        <li><a href="{{ url_for('profile') }}" class="hover:text-white transition">My Profile</a></li>
+                        {% endif %}
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-semibold mb-4">Support</h4>
                     <ul class="space-y-2 text-gray-400">
-                        <li><a href="#" class="hover:text-white transition">Help Center</a></li>
-                        <li><a href="#" class="hover:text-white transition">Contact Us</a></li>
-                        <li><a href="#" class="hover:text-white transition">Privacy Policy</a></li>
+                        <li><a href="{{ url_for('help_center') }}" class="hover:text-white transition">Help Center</a></li>
+                        <li><a href="{{ url_for('contact') }}" class="hover:text-white transition">Contact Us</a></li>
+                        <li><a href="{{ url_for('privacy_policy') }}" class="hover:text-white transition">Privacy Policy</a></li>
                     </ul>
                 </div>
                 <div>
-                    <h4 class="font-semibold mb-4">Connect</h4>
+                    <h4 class="font-semibold mb-4">Connect With Us</h4>
                     <div class="flex space-x-4">
-                        <a href="#" class="text-gray-400 hover:text-white transition text-xl"><i class="fab fa-facebook"></i></a>
-                        <a href="#" class="text-gray-400 hover:text-white transition text-xl"><i class="fab fa-twitter"></i></a>
-                        <a href="#" class="text-gray-400 hover:text-white transition text-xl"><i class="fab fa-instagram"></i></a>
-                        <a href="#" class="text-gray-400 hover:text-white transition text-xl"><i class="fab fa-youtube"></i></a>
+                        <a href="https://www.facebook.com/globetrotter.travel" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-white transition text-xl">
+                            <i class="fab fa-facebook-f"></i>
+                            <span class="sr-only">Facebook</span>
+                        </a>
+                        <a href="https://twitter.com/globetrotter_travel" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-white transition text-xl">
+                            <i class="fab fa-twitter"></i>
+                            <span class="sr-only">Twitter</span>
+                        </a>
+                        <a href="https://www.instagram.com/manyam_09" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-white transition text-xl">
+                            <i class="fab fa-instagram"></i>
+                            <span class="sr-only">Instagram</span>
+                        </a>
+                        <a href="https://www.youtube.com/globetrottertravel" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-white transition text-xl">
+                            <i class="fab fa-youtube"></i>
+                            <span class="sr-only">YouTube</span>
+                        </a>
+                        <a href="https://www.linkedin.com/in/subrahmanyam-mandapaka-146769296" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-white transition text-xl">
+                            <i class="fab fa-linkedin-in"></i>
+                            <span class="sr-only">LinkedIn</span>
+                        </a>
+                    </div>
+                    <div class="mt-4">
+                        <p class="text-sm text-gray-400 mb-2">Subscribe to our newsletter</p>
+                        <form class="flex">
+                            <input type="email" placeholder="Your email" class="px-4 py-2 rounded-l text-gray-900 w-full focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-r">
+                                <i class="fas fa-paper-plane"></i>
+                                <span class="sr-only">Subscribe</span>
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>
             <div class="border-t border-gray-800 mt-8 pt-8 text-center text-gray-400">
-                <p>&copy; 2025 GlobeTrotter. All rights reserved.</p>
+                <p>&copy; 2026 GlobeTrotter. All rights reserved.</p>
             </div>
         </div>
     </footer>
